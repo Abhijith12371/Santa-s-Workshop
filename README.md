@@ -34,6 +34,7 @@ Tell the workshop about someone special. Three opinionated AI elves pitch gifts,
 **Extras**
 - A Christmas countdown, a synthesised "ho-ho-ho", sound effects, and optional background music: a public-domain *Jingle Bells* played as a music box through the Web Audio API, with no audio files.
 - **Natural character voices with ElevenLabs.** Each elf and Santa has their own voice and voice settings: calm and precise for Pip, warm for Holly, wild for Jingle, jolly for Santa. The debate waits for each line to finish, the next lines are fetched ahead of time, pause/resume control the audio, and the server caches clips so replays don't use credits.
+- **Group gifting.** Switch the form to **A group** to find one gift for everyone in a team, class or family (2–200 people). Enter the budget per person or as a total (the other is shown live). The elves argue about group problems (buying 25 of something, delivery before Christmas, suiting everyone), the server keeps every unit price within the per-person budget, and Santa's verdict, the live listings and the Nice List all show unit price × group size. Buy opens the store page, where you set the quantity.
 - **Live buy links (SerpApi).** Santa's pick shows real listings from Google Shopping (store, listed price, image), keeping only ones priced within the budget. **Buy** goes straight to the store's own product page (Amazon, Flipkart, Etsy…): on click, the server looks up that product's store offers and redirects to the named store, or the cheapest store within budget. Looking it up on click uses one extra SerpApi search per purchase click instead of one per listing. The other gifts have a "Find it in stores" button. The AI writes a short shopping phrase for each gift so searches find real products. Without a SerpApi key the app shows shop search links instead.
 - **Meet the Workshop intro.** The first time you enter, Santa and each elf step forward and explain their role (voiced and lip-synced when voices are on), ending with a three-step "how it works". You can skip it, and the form's **Meet the elves** button replays it.
 - **Lip sync.** ElevenLabs returns the exact timing of every character it speaks, so each character's mouth makes the right shape for the sound: lips pressed for M/B/P, round for O/U/W, wide for E/I, teeth on the lip for F/V. The jaw opens with the voice's real loudness, and the speech-bubble text appears in step with the voice. With browser speech, mouths follow the word-boundary events instead. Without an ElevenLabs key, or if ElevenLabs fails, the app falls back to the browser's built-in speech with a different pitch and rate for each character.
@@ -154,6 +155,8 @@ If `DEEPSEEK_API_KEY` is missing or still the placeholder, the server runs in **
 }
 ```
 
+Group gifts use the same routes: add `"groupSize": 25` to `recipient`, and `budget` becomes the per-person limit.
+
 ### `POST /api/products`
 ```json
 { "query": "reading journal", "budget": 3000, "currency": "INR" }
@@ -207,7 +210,7 @@ Errors look like `{ "error": { "code": "AI_TIMEOUT", "message": "…", "retryabl
 ## 🧪 Testing
 
 ```bash
-npm test                 # 25 backend tests (node:test)
+npm test                 # 37 backend tests (node:test)
 ```
 The tests cover: a valid reply and the budget recalculation, code-fenced JSON, malformed JSON, an empty reply, over-budget gifts, negative prices, out-of-range scores, an invalid winner id, a missing or duplicated elf, ideas the user already rejected, over-budget alternatives, invalid budgets and currencies, every currency with tiny to huge budgets in demo mode, URL encoding of search links, and the repair loop's success and give-up paths. The ElevenLabs tests (with `fetch` mocked) cover: the right voice and settings for each character, caching, stripping stage directions and emoji, bad-key and unknown-voice errors, retrying a 5xx, and refusing text that has nothing to say.
 

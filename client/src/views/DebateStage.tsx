@@ -374,7 +374,11 @@ export function DebateStage({ result, recipient, onFinish, onExit }: Props) {
                 <p className="font-festive text-3xl text-gold-light sm:text-5xl">{ROUND_INFO[step.round].title}</p>
                 <p className="title-glow font-display text-4xl font-black text-cream sm:text-6xl">{ROUND_INFO[step.round].subtitle}</p>
                 {step.round === 1 && (
-                  <p className="mt-3 text-cream/80">For {recipient.name ?? "your giftee"} · budget {money(result.budget, result.currency)}</p>
+                  <p className="mt-3 text-cream/80">
+                    {recipient.groupSize
+                      ? `For ${recipient.name ?? "the group"} (${recipient.groupSize} people) · ${money(result.budget, result.currency)} each`
+                      : `For ${recipient.name ?? "your giftee"} · budget ${money(result.budget, result.currency)}`}
+                  </p>
                 )}
               </motion.div>
             </motion.div>
@@ -436,7 +440,7 @@ export function DebateStage({ result, recipient, onFinish, onExit }: Props) {
 
       {/* Gift detail modal */}
       <Modal open={!!openGift} onClose={() => setOpenGift(null)} label="Gift details">
-        {openGift && <GiftCard gift={result.gifts.find((g) => g.id === openGift)!} budget={recipient.budget} />}
+        {openGift && <GiftCard gift={result.gifts.find((g) => g.id === openGift)!} budget={recipient.budget} groupSize={recipient.groupSize} />}
       </Modal>
 
       {/* Transcript drawer */}

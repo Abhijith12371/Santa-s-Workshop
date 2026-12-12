@@ -62,6 +62,13 @@ export const recipientSchema = z.object({
     .positive("Budget must be greater than zero")
     .max(100_000_000, "That budget is too large even for Santa"),
   currency: z.enum(CURRENCIES).default("USD"),
+  /** Group gifting: the same gift for this many people. `budget` is then per person. */
+  groupSize: z.coerce
+    .number({ message: "Group size must be a number" })
+    .int("Group size must be a whole number")
+    .min(2, "A group needs at least 2 people")
+    .max(200, "Groups can have at most 200 people")
+    .optional(),
   preferences: optionalText(300),
   avoid: optionalText(300),
 });

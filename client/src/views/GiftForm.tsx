@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Plus, Sparkles, Users, Wand2, X } from "lucide-react";
+import { Check, Plus, Sparkles, User, Users, UsersRound, Wand2, X } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { Elf } from "../components/art/Elf";
 import { sfx } from "../lib/audio";
-import { CURRENCY_SYMBOL } from "../lib/format";
+import { CURRENCY_SYMBOL, money } from "../lib/format";
 import type { Currency, Recipient } from "../types";
 
 const POPULAR = [
@@ -15,6 +15,7 @@ const POPULAR = [
 
 const PERSONALITY = ["Adventurous", "Cozy homebody", "Funny", "Minimalist", "Nerdy", "Romantic", "Sporty", "Artsy", "Practical", "Shy"];
 const RELATIONSHIPS = ["Partner", "Mom", "Dad", "Sibling", "Best friend", "Friend", "Child", "Grandparent", "Colleague", "Boss", "Secret Santa"];
+const GROUP_KINDS = ["Coworkers", "Team", "Classmates", "Students", "Teachers", "Family", "Cousins", "Friends", "Clients", "Neighbours", "Volunteers"];
 const AGE_GROUPS = ["Child (0–12)", "Teen (13–17)", "Young adult (18–25)", "Adult (26–40)", "Adult (41–60)", "Senior (60+)"];
 const CURRENCIES: Currency[] = ["INR", "USD", "EUR", "GBP"];
 
@@ -30,6 +31,19 @@ export const EXAMPLE_RECIPIENT: Recipient = {
   avoid: "Perfume, anything too flashy",
 };
 
+export const EXAMPLE_GROUP: Recipient = {
+  name: "Design team",
+  relationship: "Coworkers",
+  ageGroup: "Adult (26–40)",
+  interests: ["Coffee", "Board games", "Tech"],
+  personality: "Young, creative, love a good laugh",
+  budget: 500,
+  currency: "INR",
+  groupSize: 25,
+  preferences: "Something they can use at their desk",
+  avoid: "Alcohol, anything too personal",
+};
+
 interface Props {
   initial: Recipient | null;
   busy: boolean;
@@ -37,7 +51,7 @@ interface Props {
   onMeetElves?: () => void;
 }
 
-type Errors = Partial<Record<"interests" | "budget" | "general", string>>;
+type Errors = Partial<Record<"interests" | "budget" | "groupSize" | "general", string>>;
 
 export function GiftForm({ initial, busy, onSubmit, onMeetElves }: Props) {
   const fid = useId();
@@ -51,7 +65,15 @@ export function GiftForm({ initial, busy, onSubmit, onMeetElves }: Props) {
     currency: (initial?.currency ?? "INR") as Currency,
     preferences: initial?.preferences ?? "",
     avoid: initial?.avoid ?? "",
+    groupSize: initial?.groupSize ? String(initial.groupSize) : "",
   });
+  const [mode, setMode] = useState<"person" | "group">(initial?.groupSize ? "group" : "person");
+  const [budgetMode, setBudgetMode] = useState<"each" | "total">("each");
+  const isGroup = mode === "group";
+  const size = Number(form.groupSize) || 0;
+  const amount = Number(form.budget.replace(/,/g, "")) || 0;
+  // The server always gets a per-person budget.
+  const perPerson = isGroup && budgetMode === "total" && size > 0 ? floorMoney(amount / size, form.currency) : amount;
   const [custom, setCustom] = useState("");
   const [errors, setErrors] = useState<Errors>({});
 
@@ -76,11 +98,17 @@ export function GiftForm({ initial, busy, onSubmit, onMeetElves }: Props) {
     const pending = custom.trim();
     const interests = pending && !form.interests.includes(pending) ? [...form.interests, pending] : form.interests;
     if (!interests.length) errs.interests = "Pick or type at least one interest — the elves need something to argue about!";
-    const budget = Number(form.budget.replace(/,/g, ""));
+    if (isGroup) {
+      if (!form.groupSize.trim()) errs.groupSize = "How many people are in the group?";
+      else if (!Number.isInteger(size) || size < 2) errs.groupSize = "A group needs at least 2 people.";
+      else if (size > 200) errs.groupSize = "Groups can have at most 200 people.";
+    }
+    const budget = perPerson;
     if (!form.budget.trim()) errs.budget = "Please set a maximum budget.";
-    else if (!Number.isFinite(budget)) errs.budget = "Budget must be a number.";
-    else if (budget <= 0) errs.budget = "Budget must be greater than zero.";
-    else if (budget > 100_000_000) errs.budget = "That's more than Santa's whole sleigh is worth!";
+    else if (!Number.isFinite(amount)) errs.budget = "Budget must be a number.";
+    else if (amount <= 0) errs.budget = "Budget must be greater than zero.";
+    else if (amount > 100_000_000) errs.budget = "That's more than Santa's whole sleigh is worth!";
+    else if (budget <= 0 && !errs.groupSize) errs.budget = "That total is too small to split across the group.";
     setErrors(errs);
     if (Object.keys(errs).length) {
       sfx.blip(0.6);
@@ -95,6 +123,7 @@ export function GiftForm({ initial, busy, onSubmit, onMeetElves }: Props) {
       personality: trimOrUndef(form.personality),
       budget,
       currency: form.currency,
+      groupSize: isGroup ? size : undefined,
       preferences: trimOrUndef(form.preferences),
       avoid: trimOrUndef(form.avoid),
     };
@@ -108,8 +137,19 @@ export function GiftForm({ initial, busy, onSubmit, onMeetElves }: Props) {
   };
 
   const fillExample = () => {
-    setForm({ ...EXAMPLE_RECIPIENT, budget: String(EXAMPLE_RECIPIENT.budget), name: EXAMPLE_RECIPIENT.name!, relationship: EXAMPLE_RECIPIENT.relationship!, ageGroup: EXAMPLE_RECIPIENT.ageGroup!, personality: EXAMPLE_RECIPIENT.personality!, preferences: EXAMPLE_RECIPIENT.preferences!, avoid: EXAMPLE_RECIPIENT.avoid! });
+    const ex = isGroup ? EXAMPLE_GROUP : EXAMPLE_RECIPIENT;
+    setForm({ ...ex, budget: String(ex.budget), name: ex.name!, relationship: ex.relationship!, ageGroup: ex.ageGroup!, personality: ex.personality!, preferences: ex.preferences!, avoid: ex.avoid!, groupSize: ex.groupSize ? String(ex.groupSize) : "" });
+    setBudgetMode("each");
     setErrors({});
+  };
+
+  const switchMode = (m: "person" | "group") => {
+    if (m === mode) return;
+    sfx.blip(m === "group" ? 1.3 : 1);
+    setMode(m);
+    setErrors({});
+    // Relationship suggestions differ between modes, so start that field fresh.
+    set("relationship", "");
   };
 
   const customInterests = form.interests.filter((i) => !POPULAR.some(([, p]) => p === i));
@@ -155,16 +195,67 @@ export function GiftForm({ initial, busy, onSubmit, onMeetElves }: Props) {
           </div>
         </div>
 
-        <div className="grid gap-5 md:grid-cols-3">
-          <div>
-            <label className="field-label" htmlFor={`${fid}-name`}>Recipient&apos;s name</label>
-            <input id={`${fid}-name`} className="field-input" maxLength={60} placeholder="e.g. Maya" value={form.name} onChange={(e) => set("name", e.target.value)} autoComplete="off" />
+        <div className="mb-6" role="radiogroup" aria-label="Who is the gift for?">
+          <p className="field-label">Who&apos;s it for?</p>
+          <div className="inline-flex rounded-full border-2 border-wood/25 bg-white/40 p-1">
+            {(
+              [
+                ["person", "One person", User],
+                ["group", "A group", UsersRound],
+              ] as const
+            ).map(([m, label, Icon]) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={mode === m}
+                onClick={() => switchMode(m)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-extrabold transition ${
+                  mode === m ? "bg-cranberry text-cream shadow-md" : "text-wood-dark hover:bg-wood/10"
+                }`}
+              >
+                <Icon className="h-4 w-4" aria-hidden /> {label}
+              </button>
+            ))}
           </div>
+          {isGroup && <p className="mt-1.5 text-xs text-wood">Everyone in the group gets the same gift: perfect for teams, classes and big families.</p>}
+        </div>
+
+        <div className={`grid gap-5 ${isGroup ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
           <div>
-            <label className="field-label" htmlFor={`${fid}-rel`}>Relationship</label>
-            <input id={`${fid}-rel`} className="field-input" list={`${fid}-rels`} maxLength={60} placeholder="e.g. Best friend" value={form.relationship} onChange={(e) => set("relationship", e.target.value)} />
+            <label className="field-label" htmlFor={`${fid}-name`}>{isGroup ? "Group name" : "Recipient's name"}</label>
+            <input id={`${fid}-name`} className="field-input" maxLength={60} placeholder={isGroup ? "e.g. Design team" : "e.g. Maya"} value={form.name} onChange={(e) => set("name", e.target.value)} autoComplete="off" />
+          </div>
+          {isGroup && (
+            <div>
+              <label className="field-label" htmlFor={`${fid}-size`}>
+                Group size <span className="text-cranberry">*</span>
+              </label>
+              <input
+                id={`${fid}-size`}
+                className="field-input"
+                inputMode="numeric"
+                placeholder="e.g. 25"
+                value={form.groupSize}
+                aria-invalid={!!errors.groupSize}
+                aria-describedby={errors.groupSize ? `${fid}-size-err` : undefined}
+                onChange={(e) => {
+                  set("groupSize", e.target.value.replace(/\D/g, "").slice(0, 3));
+                  setErrors((er) => ({ ...er, groupSize: undefined }));
+                }}
+              />
+              {errors.groupSize && (
+                <p id={`${fid}-size-err`} role="alert" className="mt-2 text-sm font-bold text-cranberry">
+                  {errors.groupSize}
+                </p>
+              )}
+            </div>
+          )}
+          <div>
+            <label className="field-label" htmlFor={`${fid}-rel`}>{isGroup ? "They are" : "Relationship"}</label>
+            <input id={`${fid}-rel`} className="field-input" list={`${fid}-rels`} maxLength={60} placeholder={isGroup ? "e.g. Coworkers" : "e.g. Best friend"} value={form.relationship} onChange={(e) => set("relationship", e.target.value)} />
             <datalist id={`${fid}-rels`}>
-              {RELATIONSHIPS.map((r) => (
+              {(isGroup ? GROUP_KINDS : RELATIONSHIPS).map((r) => (
                 <option key={r} value={r} />
               ))}
             </datalist>
@@ -172,7 +263,7 @@ export function GiftForm({ initial, busy, onSubmit, onMeetElves }: Props) {
           <div>
             <label className="field-label" htmlFor={`${fid}-age`}>Age group</label>
             <select id={`${fid}-age`} className="field-input" value={form.ageGroup} onChange={(e) => set("ageGroup", e.target.value)}>
-              <option value="">Not sure / skip</option>
+              <option value="">{isGroup ? "Mixed / skip" : "Not sure / skip"}</option>
               {AGE_GROUPS.map((a) => (
                 <option key={a}>{a}</option>
               ))}
@@ -182,7 +273,7 @@ export function GiftForm({ initial, busy, onSubmit, onMeetElves }: Props) {
 
         <fieldset className="mt-6" aria-describedby={errors.interests ? `${fid}-int-err` : undefined}>
           <legend className="field-label">
-            Interests &amp; hobbies <span className="text-cranberry">*</span>
+            {isGroup ? "Shared interests" : "Interests & hobbies"} <span className="text-cranberry">*</span>
           </legend>
           <div className="flex flex-wrap gap-2">
             {POPULAR.map(([emoji, label]) => {
@@ -247,9 +338,40 @@ export function GiftForm({ initial, busy, onSubmit, onMeetElves }: Props) {
 
         <div className="mt-6 grid gap-5 md:grid-cols-[1fr_1.2fr]">
           <div>
-            <label className="field-label" htmlFor={`${fid}-budget`}>
-              Maximum budget <span className="text-cranberry">*</span>
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="field-label" htmlFor={`${fid}-budget`}>
+                Maximum budget{isGroup ? (budgetMode === "each" ? " per person" : " in total") : ""} <span className="text-cranberry">*</span>
+              </label>
+              {isGroup && (
+                <div className="mb-1.5 inline-flex rounded-full bg-wood/10 p-0.5 text-xs font-bold" role="radiogroup" aria-label="Budget is">
+                  {(
+                    [
+                      ["each", "Per person"],
+                      ["total", "Total"],
+                    ] as const
+                  ).map(([m, label]) => (
+                    <button
+                      key={m}
+                      type="button"
+                      role="radio"
+                      aria-checked={budgetMode === m}
+                      onClick={() => {
+                        if (m === budgetMode) return;
+                        // Keep the same amount of money: convert between per-person and total.
+                        if (size >= 2 && amount > 0) {
+                          const v = m === "total" ? amount * size : floorMoney(amount / size, form.currency);
+                          set("budget", String(Math.round(v * 100) / 100));
+                        }
+                        setBudgetMode(m);
+                      }}
+                      className={`rounded-full px-2.5 py-0.5 ${budgetMode === m ? "bg-wood-dark text-cream" : "text-wood-dark"}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <div className="flex gap-2">
               <label htmlFor={`${fid}-cur`} className="sr-only">Currency</label>
               <select id={`${fid}-cur`} className="field-input !w-28 shrink-0" value={form.currency} onChange={(e) => set("currency", e.target.value as Currency)}>
@@ -278,11 +400,19 @@ export function GiftForm({ initial, busy, onSubmit, onMeetElves }: Props) {
                 {errors.budget}
               </p>
             )}
-            <p className="mt-1.5 text-xs text-wood">Tiny budget? The elves will go handmade. 🧶</p>
+            {isGroup && size >= 2 && amount > 0 ? (
+              <p className="mt-1.5 text-xs font-bold text-holly" aria-live="polite">
+                {budgetMode === "each"
+                  ? `= ${money(amount * size, form.currency)} in total for ${size} people`
+                  : `= up to ${money(perPerson, form.currency)} per person for ${size} people`}
+              </p>
+            ) : (
+              <p className="mt-1.5 text-xs text-wood">Tiny budget? The elves will go handmade. 🧶</p>
+            )}
           </div>
           <div>
-            <label className="field-label" htmlFor={`${fid}-pers`}>Personality</label>
-            <input id={`${fid}-pers`} className="field-input" maxLength={300} placeholder="e.g. Cozy, funny, a bit of a nerd" value={form.personality} onChange={(e) => set("personality", e.target.value)} />
+            <label className="field-label" htmlFor={`${fid}-pers`}>{isGroup ? "What they're like" : "Personality"}</label>
+            <input id={`${fid}-pers`} className="field-input" maxLength={300} placeholder={isGroup ? "e.g. Young, techy, love a laugh" : "e.g. Cozy, funny, a bit of a nerd"} value={form.personality} onChange={(e) => set("personality", e.target.value)} />
             <div className="mt-2 flex flex-wrap gap-1.5">
               {PERSONALITY.map((p) => (
                 <button
@@ -323,4 +453,9 @@ export function GiftForm({ initial, busy, onSubmit, onMeetElves }: Props) {
       </motion.form>
     </div>
   );
+}
+
+/** Split a total budget per person without going over (whole rupees for INR, cents otherwise). */
+function floorMoney(v: number, currency: Currency) {
+  return currency === "INR" ? Math.floor(v) : Math.floor(v * 100) / 100;
 }

@@ -174,10 +174,13 @@ export default function App() {
       id: uid(),
       savedAt: new Date().toISOString(),
       recipient,
-      recipientLabel: recipientLabel(recipient.name, recipient.relationship),
+      recipientLabel: recipient.groupSize
+        ? `${recipient.name ?? recipient.relationship ?? "Group"} (${recipient.groupSize} people)`
+        : recipientLabel(recipient.name, recipient.relationship),
       giftName: g.name,
       description: g.description,
       estimatedPrice: g.estimatedPrice,
+      quantity: recipient.groupSize,
       currency: g.currency,
       elf: g.elf,
       santaReason: result.verdict.reason,

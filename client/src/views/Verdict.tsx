@@ -43,7 +43,8 @@ export function Verdict({ result, recipient, saved, replacing, busy, onSave, onR
   const [shareMsg, setShareMsg] = useState<string | null>(null);
   const winner = useMemo(() => result.gifts.find((g) => g.id === result.verdict.winningGiftId)!, [result]);
   const runnersUp = result.gifts.filter((g) => g.id !== winner.id);
-  const who = recipient.name ?? "your giftee";
+  const group = recipient.groupSize;
+  const who = recipient.name ?? (group ? "the group" : "your giftee");
 
   useEffect(() => {
     sfx.hohoho();
@@ -181,8 +182,14 @@ export function Verdict({ result, recipient, saved, replacing, busy, onSave, onR
               </h2>
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <PriceTag value={winner.estimatedPrice} currency={winner.currency} className="text-lg" />
+                {group && (
+                  <span className="font-display text-lg font-bold text-wood-dark">
+                    each × {group} = {money(winner.estimatedPrice * group, winner.currency)}
+                  </span>
+                )}
                 <span className="text-sm font-semibold text-wood">
-                  Remaining budget: <strong className="text-holly">{money(result.verdict.remainingBudget, result.currency)}</strong> of {money(result.budget, result.currency)}
+                  {group ? "Left for the group: " : "Remaining budget: "}
+                  <strong className="text-holly">{money(result.verdict.remainingBudget * (group ?? 1), result.currency)}</strong> of {money(result.budget * (group ?? 1), result.currency)}
                 </span>
               </div>
               <p className="mt-4 text-base text-wood-dark">{winner.description}</p>
@@ -200,7 +207,7 @@ export function Verdict({ result, recipient, saved, replacing, busy, onSave, onR
 
               {shoppingLive() && (
                 <div className="mt-5">
-                  <LiveListings query={winner.searchQuery || winner.name} budget={recipient.budget} currency={winner.currency} recipientName={recipient.name} auto />
+                  <LiveListings query={winner.searchQuery || winner.name} budget={recipient.budget} currency={winner.currency} recipientName={recipient.name} groupSize={group} auto />
                 </div>
               )}
 
@@ -230,7 +237,7 @@ export function Verdict({ result, recipient, saved, replacing, busy, onSave, onR
             <aside className="flex flex-col gap-4" aria-label="Other recommendations">
               <h3 className="font-display text-2xl font-black text-cream">Runner-ups from the debate</h3>
               {runnersUp.map((g) => (
-                <GiftCard key={g.id} gift={g} budget={recipient.budget} />
+                <GiftCard key={g.id} gift={g} budget={recipient.budget} groupSize={group} />
               ))}
               {result.alternatives.length > 0 && (
                 <div className="parchment rounded-3xl p-5">

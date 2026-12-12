@@ -17,6 +17,11 @@ export function money(value: number, currency: Currency): string {
 
 export const CURRENCY_SYMBOL: Record<Currency, string> = { INR: "₹", USD: "$", EUR: "€", GBP: "£" };
 
+/** Total cost of a saved gift (unit price × quantity for group gifts). */
+export function lineTotal(i: { estimatedPrice: number; quantity?: number }) {
+  return i.estimatedPrice * (i.quantity ?? 1);
+}
+
 export function recipientLabel(name?: string, relationship?: string) {
   if (name && relationship) return `${name} (${relationship})`;
   return name || relationship || "Someone special";

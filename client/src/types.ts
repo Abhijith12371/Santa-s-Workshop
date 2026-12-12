@@ -23,6 +23,8 @@ export interface Recipient {
   personality?: string;
   budget: number;
   currency: Currency;
+  /** Group gifting: the same gift for this many people (2–200). `budget` is then per person. */
+  groupSize?: number;
   preferences?: string;
   avoid?: string;
 }
@@ -96,6 +98,8 @@ export interface SavedGift {
   giftName: string;
   description: string;
   estimatedPrice: number;
+  /** Group gifts: how many to buy (price is per unit). */
+  quantity?: number;
   currency: Currency;
   elf: ElfId;
   santaReason: string;

@@ -13,12 +13,14 @@ interface Props {
   /** Load immediately (Santa's pick) instead of waiting for a click. */
   auto?: boolean;
   recipientName?: string;
+  /** Group gift: show the total for this many units. */
+  groupSize?: number;
 }
 
 type State = { kind: "idle" } | { kind: "loading" } | { kind: "done"; data: ProductsResult } | { kind: "error"; message: string };
 
 /** Real listings from Google Shopping (via the server), filtered to the budget. */
-export function LiveListings({ query, budget, currency, auto = false, recipientName }: Props) {
+export function LiveListings({ query, budget, currency, auto = false, recipientName, groupSize }: Props) {
   const [state, setState] = useState<State>({ kind: auto ? "loading" : "idle" });
 
   const load = useCallback(() => {
@@ -45,7 +47,10 @@ export function LiveListings({ query, budget, currency, auto = false, recipientN
       <h4 className="mb-2 flex items-center gap-2 font-display text-sm font-bold uppercase tracking-wider text-wood-dark">
         <ShoppingBag className="h-4 w-4 text-cranberry" aria-hidden />
         Buy it now{recipientName ? ` for ${recipientName}` : ""}
-        <span className="rounded-full bg-holly/15 px-2 py-0.5 text-[10px] font-extrabold text-holly">within {money(budget, currency)}</span>
+        <span className="rounded-full bg-holly/15 px-2 py-0.5 text-[10px] font-extrabold text-holly">
+          within {money(budget, currency)}
+          {groupSize ? ` each · ${groupSize} needed` : ""}
+        </span>
       </h4>
 
       {state.kind === "loading" && (
@@ -86,11 +91,12 @@ export function LiveListings({ query, budget, currency, auto = false, recipientN
         <>
           <ul className="grid gap-2 sm:grid-cols-2">
             {state.data.listings.map((l, i) => (
-              <ListingCard key={l.buyUrl} listing={l} currency={currency} index={i} />
+              <ListingCard key={l.buyUrl} listing={l} currency={currency} index={i} groupSize={groupSize} />
             ))}
           </ul>
           <p className="mt-2 text-[11px] text-wood">
-            Real listings found via Google Shopping, checked {timeAgo(state.data.fetchedAt)}. &ldquo;Buy&rdquo; opens the store&apos;s own product page. Prices and stock can change, so check them there before paying.
+            Real listings found via Google Shopping, checked {timeAgo(state.data.fetchedAt)}. &ldquo;Buy&rdquo; opens the store&apos;s own product page.
+            {groupSize ? ` Set the quantity to ${groupSize} there, and check stock and any bulk pricing before paying.` : " Prices and stock can change, so check them there before paying."}
           </p>
         </>
       )}
@@ -98,7 +104,7 @@ export function LiveListings({ query, budget, currency, auto = false, recipientN
   );
 }
 
-function ListingCard({ listing: l, currency, index }: { listing: Listing; currency: Currency; index: number }) {
+function ListingCard({ listing: l, currency, index, groupSize }: { listing: Listing; currency: Currency; index: number; groupSize?: number }) {
   return (
     <motion.li initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.06 }}>
       <a
@@ -121,7 +127,17 @@ function ListingCard({ listing: l, currency, index }: { listing: Listing; curren
             <span className="truncate">{l.store}</span>
           </p>
           <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-            <span className="font-display text-base font-black text-holly">{money(l.price, currency)}</span>
+            <span className="flex flex-col leading-tight">
+              <span className="font-display text-base font-black text-holly">
+                {money(l.price, currency)}
+                {groupSize ? <span className="text-[11px] font-bold text-wood"> each</span> : null}
+              </span>
+              {groupSize ? (
+                <span className="text-[11px] font-bold text-wood-dark">
+                  × {groupSize} = {money(l.price * groupSize, currency)}
+                </span>
+              ) : null}
+            </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-cranberry px-2.5 py-1 text-xs font-bold text-cream group-hover:bg-cranberry/90">
               Buy <ExternalLink className="h-3 w-3" aria-hidden />
               <span className="sr-only">{l.title} at {l.store} (opens the store in a new tab)</span>

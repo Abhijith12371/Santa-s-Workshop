@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Elf } from "../components/art/Elf";
 import { PriceTag, SearchLinks } from "../components/GiftCard";
 import { ELVES } from "../lib/elves";
-import { CURRENCY_SYMBOL, money } from "../lib/format";
+import { CURRENCY_SYMBOL, lineTotal, money } from "../lib/format";
 import { downloadBlob } from "../lib/shareCard";
 import type { Currency, SavedGift } from "../types";
 
@@ -33,8 +33,8 @@ export function NiceList({ items, budget, onBudget, onToggle, onDelete, onReplac
 
   const stats = useMemo(() => {
     const same = items.filter((i) => i.currency === budget.currency);
-    const planned = same.reduce((s, i) => s + i.estimatedPrice, 0);
-    const purchased = same.filter((i) => i.purchased).reduce((s, i) => s + i.estimatedPrice, 0);
+    const planned = same.reduce((s, i) => s + lineTotal(i), 0);
+    const purchased = same.filter((i) => i.purchased).reduce((s, i) => s + lineTotal(i), 0);
     const other = items.filter((i) => i.currency !== budget.currency);
     return { planned, purchased, remaining: budget.amount - planned, other, done: items.filter((i) => i.purchased).length };
   }, [items, budget]);
@@ -67,7 +67,7 @@ export function NiceList({ items, budget, onBudget, onToggle, onDelete, onReplac
       "",
       ...groups.flatMap(([who, list]) => [
         `${who}:`,
-        ...list.map((i) => `  ${i.purchased ? "[x]" : "[ ]"} ${i.giftName} — est. ${money(i.estimatedPrice, i.currency)} (picked by ${ELVES[i.elf].name})`),
+        ...list.map((i) => `  ${i.purchased ? "[x]" : "[ ]"} ${i.giftName} — est. ${money(i.estimatedPrice, i.currency)}${i.quantity ? ` × ${i.quantity} = ${money(lineTotal(i), i.currency)}` : ""} (picked by ${ELVES[i.elf].name})`),
       ]),
       "",
       "Prices are AI estimates.",
@@ -76,8 +76,8 @@ export function NiceList({ items, budget, onBudget, onToggle, onDelete, onReplac
       .join("\n");
 
   const exportCsv = () => {
-    const header = ["Recipient", "Gift", "Estimated price", "Currency", "Purchased", "Elf", "Santa's reason", "Saved at"];
-    const rows = items.map((i) => [i.recipientLabel, i.giftName, i.estimatedPrice, i.currency, i.purchased ? "yes" : "no", ELVES[i.elf].name, i.santaReason, i.savedAt]);
+    const header = ["Recipient", "Gift", "Estimated price", "Quantity", "Estimated total", "Currency", "Purchased", "Elf", "Santa's reason", "Saved at"];
+    const rows = items.map((i) => [i.recipientLabel, i.giftName, i.estimatedPrice, i.quantity ?? 1, lineTotal(i), i.currency, i.purchased ? "yes" : "no", ELVES[i.elf].name, i.santaReason, i.savedAt]);
     const csv = [header, ...rows].map((r) => r.map(csvEscape).join(",")).join("\n");
     downloadBlob(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }), "santas-nice-list.csv");
   };
@@ -204,7 +204,14 @@ export function NiceList({ items, budget, onBudget, onToggle, onDelete, onReplac
                             Picked by <span style={{ color: ELVES[i.elf].color }} className="font-bold">{ELVES[i.elf].name}</span> · saved {new Date(i.savedAt).toLocaleDateString()}
                           </p>
                         </div>
-                        <PriceTag value={i.estimatedPrice} currency={i.currency} className="text-sm sm:ml-0 ml-8" />
+                        <div className="ml-8 flex flex-col items-start gap-0.5 sm:ml-0 sm:items-end">
+                          <PriceTag value={i.estimatedPrice} currency={i.currency} className="text-sm" />
+                          {i.quantity && (
+                            <span className="text-xs font-bold text-wood">
+                              × {i.quantity} = {money(lineTotal(i), i.currency)}
+                            </span>
+                          )}
+                        </div>
                         <div className="no-print ml-auto flex items-center gap-1 sm:ml-0">
                           <button type="button" className="btn-ink !px-2.5 !py-1.5" onClick={() => setExpanded(expanded === i.id ? null : i.id)} aria-expanded={expanded === i.id} aria-label="View details">
                             <ChevronDown className={`h-4 w-4 transition ${expanded === i.id ? "rotate-180" : ""}`} />

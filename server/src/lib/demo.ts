@@ -60,7 +60,9 @@ export function generateDemoReply(
 ) {
   const tier = budgetTier(r.budget, r.currency);
   const pool = tier === "normal" ? NORMAL : HANDMADE;
-  const who = r.name ?? "your giftee";
+  const n = r.groupSize;
+  const who = n ? (r.name ? `${r.name} (all ${n})` : `all ${n} of them`) : (r.name ?? "your giftee");
+  const forAll = (price: number) => (n ? ` For all ${n}, that's about ${Math.round(price * n * 100) / 100} ${r.currency}.` : "");
   const seed = opts.seed ?? hash(JSON.stringify(r));
   const excluded = new Set((opts.excludedNames ?? []).map((n) => n.toLowerCase()));
   const cheaper = opts.feedback?.includes("cheaper") ? 0.6 : 1;
@@ -106,7 +108,9 @@ export function generateDemoReply(
       { round: 2, speaker: "chaotic", target: "sentimental", dialogue: `Holly, a ${S.name}? Adorable — but they'll cry, then put it in a drawer. My ${C.name} has PIZZAZZ!`, expression: "laughing" },
       { round: 2, speaker: "practical", target: "chaotic", dialogue: `Jingle, the ${C.name} scores a 10 for chaos and a ${C.scores.practicality} for usefulness. I've done the maths.`, expression: "smug" },
       { round: 2, speaker: "chaotic", target: "practical", dialogue: `Pip, your ${P.name} is so practical it comes with its own tax return. Where's the FUN?`, expression: "excited" },
-      { round: 2, speaker: "practical", target: "sentimental", dialogue: `Holly, I'll concede the ${S.name} has heart. But it costs ${S.estimatedPrice} ${r.currency} — does it hold up in July?`, expression: "thinking" },
+      n
+        ? { round: 2, speaker: "practical", target: "sentimental", dialogue: `Holly, the ${S.name} has heart, but can we get ${n} of them made before Christmas? ${S.estimatedPrice} ${r.currency} each adds up to ${Math.round(S.estimatedPrice * n * 100) / 100}.`, expression: "thinking" }
+        : { round: 2, speaker: "practical", target: "sentimental", dialogue: `Holly, I'll concede the ${S.name} has heart. But it costs ${S.estimatedPrice} ${r.currency} — does it hold up in July?`, expression: "thinking" },
       { round: 2, speaker: "sentimental", target: "chaotic", dialogue: `Jingle, surprises are fun, but the ${C.name} doesn't say "I know you". Mine does!`, expression: "angry" },
       { round: 3, speaker: "practical", dialogue: `Closing statement: useful, durable, on budget. The ${P.name} is the responsible choice.`, expression: "confident" },
       { round: 3, speaker: "sentimental", dialogue: `Gifts fade, feelings don't. The ${S.name} will be treasured for years.`, expression: "love" },
@@ -116,7 +120,7 @@ export function generateDemoReply(
       winningGiftId: winner.id,
       winningElf: winner.elf,
       santaAnnouncement: `Ho ho ho! After much elfish shouting, the winner is the ${winner.name}!`,
-      reason: `Pip made a strong case for everyday usefulness, Holly reminded us that meaning matters, and Jingle refused to let us be boring. Weighing it all, the ${winner.name} balances ${who}'s interests with the budget best.`,
+      reason: `Pip made a strong case for everyday usefulness, Holly reminded us that meaning matters, and Jingle refused to let us be boring. Weighing it all, the ${winner.name} balances ${who}'s interests with the budget best.${forAll(winner.estimatedPrice)}`,
       matchReason: winner.reason,
       winnerCelebration: { practical: "As my checklist predicted. ✔", sentimental: "I'm crying happy tears!", chaotic: "CHAOS REIGNS SUPREME!" }[winner.elf],
       loserReactions: {

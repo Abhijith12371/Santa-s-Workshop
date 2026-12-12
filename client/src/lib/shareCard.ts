@@ -102,7 +102,13 @@ export async function renderShareCard(result: DebateResult, recipient: Recipient
   }
   ctx.fillStyle = "#1f5134";
   ctx.font = "800 40px Nunito, sans-serif";
-  ctx.fillText(`Estimated ${money(gift.estimatedPrice, gift.currency)}`, W / 2, y + 10);
+  ctx.fillText(
+    recipient.groupSize
+      ? `Est. ${money(gift.estimatedPrice, gift.currency)} each × ${recipient.groupSize} = ${money(gift.estimatedPrice * recipient.groupSize, gift.currency)}`
+      : `Estimated ${money(gift.estimatedPrice, gift.currency)}`,
+    W / 2,
+    y + 10,
+  );
   ctx.fillStyle = elf.color;
   ctx.font = "800 32px Nunito, sans-serif";
   ctx.fillText(`Championed by ${elf.name}, ${elf.title}`, W / 2, y + 66);

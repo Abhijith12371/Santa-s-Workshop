@@ -85,7 +85,26 @@ RULES
 Return JSON with exactly this structure (example values only):
 ${JSON.stringify(EXAMPLE, null, 2)}`;
 
+function groupBlock(r: RecipientInput & { groupSize: number }): string {
+  const n = r.groupSize;
+  const total = Math.round(r.budget * n * 100) / 100;
+  return [
+    `GROUP GIFT: the SAME gift will be bought for each of ${n} people. Gift for the group as a whole.`,
+    `Group name: ${r.name ?? "(not given — call them 'the group')"}`,
+    `Who they are: ${r.relationship ?? "not specified"}`,
+    `Age group: ${r.ageGroup ?? "mixed / not specified"}`,
+    `Shared interests: ${r.interests.join(", ")}`,
+    `What the group is like: ${r.personality ?? "not specified"}`,
+    `MAXIMUM budget PER PERSON: ${r.budget} ${r.currency} (hard limit — every estimatedPrice is the price of ONE unit and must be ≤ ${r.budget}). Total for all ${n}: ${total} ${r.currency}.`,
+    `Currency: ${r.currency}`,
+    `Gift preferences: ${r.preferences ?? "none given"}`,
+    `Things to AVOID: ${r.avoid ?? "nothing specified"}`,
+    `Group-gift rules: favour gifts that are easy to buy ${n} identical units of, suit everyone in the group (no clothing sizes or very personal tastes), and can arrive before Christmas. Pip argues for bulk-friendly, reliable, useful gifts; Holly for gifts that can carry each person's name or a shared group memory; Jingle for something fun the whole group shares or a funny group theme. In round 2 the elves must also argue about group problems: buying ${n} of something, delivery time, whether it suits everyone, and the total cost (unit price × ${n}). Santa's reason must mention the total for all ${n}. remainingBudget is per person (budget − unit price).`,
+  ].join("\n");
+}
+
 function recipientBlock(r: RecipientInput): string {
+  if (r.groupSize) return groupBlock(r as RecipientInput & { groupSize: number }) + budgetNote(r);
   const lines = [
     `Recipient name: ${r.name ?? "(not given — refer to them as 'your giftee')"}`,
     `Relationship to the gift giver: ${r.relationship ?? "not specified"}`,
@@ -97,19 +116,20 @@ function recipientBlock(r: RecipientInput): string {
     `Gift preferences: ${r.preferences ?? "none given"}`,
     `Things to AVOID: ${r.avoid ?? "nothing specified"}`,
   ];
+  return lines.join("\n") + budgetNote(r);
+}
+
+function budgetNote(r: RecipientInput): string {
   const tier = budgetTier(r.budget, r.currency);
-  if (tier === "tiny") {
-    lines.push(
-      "Budget note: this is a VERY small budget. All three gifts should be handmade, DIY, written, home-made or free/near-free experiences.",
-    );
-  } else if (tier === "small") {
-    lines.push("Budget note: this is a small budget. Prefer handmade gifts, small thoughtful items or affordable experiences.");
-  }
-  return lines.join("\n");
+  const each = r.groupSize ? " per person" : "";
+  if (tier === "tiny")
+    return `\nBudget note: this is a VERY small budget${each}. All three gifts should be handmade, DIY, written, home-made or free/near-free experiences.`;
+  if (tier === "small") return `\nBudget note: this is a small budget${each}. Prefer handmade gifts, small thoughtful items or affordable experiences.`;
+  return "";
 }
 
 export function buildGeneratePrompt(r: RecipientInput): string {
-  return `Run the Great Elf Debate for this gift recipient and return the JSON object.
+  return `Run the Great Elf Debate for this ${r.groupSize ? `group of ${r.groupSize}` : "gift recipient"} and return the JSON object.
 
 ${recipientBlock(r)}`;
 }

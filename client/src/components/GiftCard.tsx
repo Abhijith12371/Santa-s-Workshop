@@ -34,7 +34,7 @@ export function SearchLinks({ links }: { links: Gift["searchLinks"] }) {
   );
 }
 
-export function GiftCard({ gift, compact = false, budget }: { gift: Gift; compact?: boolean; budget?: number }) {
+export function GiftCard({ gift, compact = false, budget, groupSize }: { gift: Gift; compact?: boolean; budget?: number; groupSize?: number }) {
   const elf = ELVES[gift.elf];
   return (
     <article className="parchment parchment-edge relative h-full rounded-3xl p-5" aria-label={`${gift.name}, proposed by ${elf.name}`}>
@@ -42,7 +42,14 @@ export function GiftCard({ gift, compact = false, budget }: { gift: Gift; compac
         <span className="rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-cream" style={{ background: elf.color }}>
           {elf.name}&apos;s pick
         </span>
-        <PriceTag value={gift.estimatedPrice} currency={gift.currency} />
+        <div className="flex flex-col items-end gap-0.5">
+          <PriceTag value={gift.estimatedPrice} currency={gift.currency} />
+          {groupSize && (
+            <span className="text-[11px] font-bold text-wood">
+              each · × {groupSize} = {money(gift.estimatedPrice * groupSize, gift.currency)}
+            </span>
+          )}
+        </div>
       </div>
       <h3 className="font-display text-xl font-black leading-tight text-wood-dark sm:text-2xl">{gift.name}</h3>
       <p className="mt-1.5 text-sm text-wood-dark/90">{gift.description}</p>
@@ -66,7 +73,7 @@ export function GiftCard({ gift, compact = false, budget }: { gift: Gift; compac
       </dl>
       {!compact && (
         <div className="mt-4 space-y-3">
-          {budget && shoppingLive() && <LiveListings query={gift.searchQuery || gift.name} budget={budget} currency={gift.currency} />}
+          {budget && shoppingLive() && <LiveListings query={gift.searchQuery || gift.name} budget={budget} currency={gift.currency} groupSize={groupSize} />}
           <SearchLinks links={gift.searchLinks} />
           <p className="mt-2 text-[11px] text-wood">Prices are AI estimates. Links open shop searches, not verified listings.</p>
         </div>
