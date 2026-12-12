@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { ExternalLink, Loader2, RefreshCw, ShoppingBag, Store } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import type { Listing, ProductsResult } from "../lib/api";
+import { API_BASE, type Listing, type ProductsResult } from "../lib/api";
 import { money } from "../lib/format";
 import { fetchListings } from "../lib/shop";
 import type { Currency } from "../types";
@@ -86,11 +86,11 @@ export function LiveListings({ query, budget, currency, auto = false, recipientN
         <>
           <ul className="grid gap-2 sm:grid-cols-2">
             {state.data.listings.map((l, i) => (
-              <ListingCard key={l.url} listing={l} currency={currency} index={i} />
+              <ListingCard key={l.buyUrl} listing={l} currency={currency} index={i} />
             ))}
           </ul>
           <p className="mt-2 text-[11px] text-wood">
-            Real listings from Google Shopping, checked {timeAgo(state.data.fetchedAt)}. Prices and stock can change, so confirm on the store&apos;s page before buying.
+            Real listings found via Google Shopping, checked {timeAgo(state.data.fetchedAt)}. &ldquo;Buy&rdquo; opens the store&apos;s own product page. Prices and stock can change, so check them there before paying.
           </p>
         </>
       )}
@@ -102,7 +102,7 @@ function ListingCard({ listing: l, currency, index }: { listing: Listing; curren
   return (
     <motion.li initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.06 }}>
       <a
-        href={l.url}
+        href={l.buyUrl.startsWith("/") ? `${API_BASE}${l.buyUrl}` : l.buyUrl}
         target="_blank"
         rel="noopener noreferrer nofollow"
         className="group flex h-full gap-3 rounded-2xl border border-wood/15 bg-white/70 p-3 transition hover:border-cranberry/50 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cranberry"
@@ -122,9 +122,9 @@ function ListingCard({ listing: l, currency, index }: { listing: Listing; curren
           </p>
           <div className="mt-auto flex items-center justify-between gap-2 pt-1">
             <span className="font-display text-base font-black text-holly">{money(l.price, currency)}</span>
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-cranberry group-hover:underline">
-              View <ExternalLink className="h-3 w-3" aria-hidden />
-              <span className="sr-only">{l.title} at {l.store} (opens in a new tab)</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-cranberry px-2.5 py-1 text-xs font-bold text-cream group-hover:bg-cranberry/90">
+              Buy <ExternalLink className="h-3 w-3" aria-hidden />
+              <span className="sr-only">{l.title} at {l.store} (opens the store in a new tab)</span>
             </span>
           </div>
         </div>

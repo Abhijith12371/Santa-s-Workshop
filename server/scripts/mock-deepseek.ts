@@ -44,6 +44,18 @@ http.createServer((req, res) => {
       const gl = u.searchParams.get("gl") ?? "us";
       log.push(`shop q="${q}" gl=${gl} key=${u.searchParams.get("api_key")}`);
       if (u.searchParams.get("api_key") === "bad") { res.writeHead(401); res.end('{"error":"Invalid API key. Your API key should be here: https://serpapi.com/manage-api-key"}'); return; }
+      if (u.searchParams.get("engine") === "google_immersive_product") {
+        const [, i, price, store] = (u.searchParams.get("page_token") ?? "").split("_");
+        log.push(`shop-stores token=${u.searchParams.get("page_token")}`);
+        const p = Number(price) || 100;
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ product_results: { title: "Mock product", stores: [
+          { name: "Pricey Boutique", link: `https://boutique.example/p/${i}`, extracted_price: p * 50, price: `${p * 50}` },
+          { name: store, link: `https://${(store ?? "shop").toLowerCase()}.example/product/${i}`, extracted_price: p, price: `${p}` },
+          { name: "Google", link: "https://www.google.com/shopping/whatever" },
+        ] } }));
+        return;
+      }
       if (/nothing/i.test(q)) { res.end('{"error":"Google hasn\'t returned any results for this query."}'); return; }
       const sym: Record<string, [string, number]> = { in: ["₹", 400], us: ["$", 8], de: ["€", 7], uk: ["£", 6] };
       const [c, base] = sym[gl] ?? sym.us;
@@ -56,7 +68,8 @@ http.createServer((req, res) => {
           source: stores[i],
           price: `${c}${price.toLocaleString("en-US")}.00`,
           extracted_price: price,
-          product_link: `https://www.google.com/shopping/product/mock${i}?q=${encodeURIComponent(q)}`,
+          product_link: `https://www.google.com/search?ibp=oshop&q=${encodeURIComponent(q)}&prds=productid:mock${i}`,
+          immersive_product_page_token: `mocktoken_${i}_${price}_${stores[i]}`,
           thumbnail: `https://placehold.co/96x96/png?text=${encodeURIComponent(stores[i])}`,
         };
       });

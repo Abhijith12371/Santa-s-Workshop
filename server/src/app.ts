@@ -11,7 +11,8 @@ import { config } from "./config.js";
 import { currentModel } from "./lib/deepseek.js";
 import { AppError } from "./lib/errors.js";
 import { synthesize, ttsRequestSchema } from "./lib/elevenlabs.js";
-import { findProducts, productsRequestSchema } from "./lib/products.js";
+import { buyIdSchema, expiredLinkFallback, findProducts, productsRequestSchema, resolveBuyLink } from "./lib/products.js";
+import { CURRENCIES } from "./schemas.js";
 import { generateDebate, regenerateDebate } from "./orchestrator.js";
 import { generateRequestSchema, regenerateRequestSchema, type DebateResult } from "./schemas.js";
 
@@ -130,6 +131,23 @@ export function createApp() {
     try {
       const { query, budget, currency } = parse(productsRequestSchema, req.body);
       res.json(await findProducts(query, budget, currency));
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // "Buy" click: look up the product's store offers and send the buyer straight to the store's page.
+  app.get("/api/buy/:id", shopLimiter, async (req, res, next) => {
+    try {
+      const id = buyIdSchema.safeParse(req.params.id);
+      const url = id.success ? await resolveBuyLink(id.data) : null;
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      if (url) return res.redirect(302, url);
+      // Expired link (e.g. the server restarted): search for the product instead of a dead end.
+      const title = typeof req.query.q === "string" ? req.query.q : "";
+      const c = (CURRENCIES as readonly string[]).includes(String(req.query.c)) ? (req.query.c as (typeof CURRENCIES)[number]) : "USD";
+      res.redirect(302, expiredLinkFallback(title, c));
     } catch (e) {
       next(e);
     }

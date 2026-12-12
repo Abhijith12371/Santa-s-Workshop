@@ -1,7 +1,7 @@
 import type { Currency, DebateResult, FeedbackOption, Recipient } from "../types";
 
 /** Only the backend URL is configurable from the frontend — the DeepSeek key lives on the server only. */
-const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
+export const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
 
 export class ApiError extends Error {
   constructor(
@@ -62,7 +62,8 @@ export interface Listing {
   store: string;
   price: number;
   priceText: string;
-  url: string;
+  /** Server path that redirects to the store's product page (or a direct store URL). */
+  buyUrl: string;
   image?: string;
 }
 
