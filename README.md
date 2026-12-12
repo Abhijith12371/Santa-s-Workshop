@@ -34,6 +34,7 @@ Tell the workshop about someone special. Three opinionated AI elves pitch gifts,
 **Extras**
 - A Christmas countdown, a synthesised "ho-ho-ho", sound effects, and optional background music: a public-domain *Jingle Bells* played as a music box through the Web Audio API, with no audio files.
 - **Natural character voices with ElevenLabs.** Each elf and Santa has their own voice and voice settings: calm and precise for Pip, warm for Holly, wild for Jingle, jolly for Santa. The debate waits for each line to finish, the next lines are fetched ahead of time, pause/resume control the audio, and the server caches clips so replays don't use credits.
+- **Live buy links (SerpApi).** Santa's pick shows real listings from Google Shopping (store, listed price, image and a link to buy), keeping only ones priced within the budget. The other gifts have a "Find it in stores" button. The AI writes a short shopping phrase for each gift so searches find real products. Without a SerpApi key the app shows shop search links instead.
 - **Meet the Workshop intro.** The first time you enter, Santa and each elf step forward and explain their role (voiced and lip-synced when voices are on), ending with a three-step "how it works". You can skip it, and the form's **Meet the elves** button replays it.
 - **Lip sync.** ElevenLabs returns the exact timing of every character it speaks, so each character's mouth makes the right shape for the sound: lips pressed for M/B/P, round for O/U/W, wide for E/I, teeth on the lip for F/V. The jaw opens with the voice's real loudness, and the speech-bubble text appears in step with the voice. With browser speech, mouths follow the word-boundary events instead. Without an ElevenLabs key, or if ElevenLabs fails, the app falls back to the browser's built-in speech with a different pitch and rate for each character.
 - A **shareable 1080×1350 recommendation card**, shared through the Web Share API or downloaded as a PNG.
@@ -51,6 +52,7 @@ Tell the workshop about someone special. Three opinionated AI elves pitch gifts,
 | Frontend | React 19 + Vite + TypeScript, Tailwind CSS, Framer Motion, Lucide React |
 | Backend | Node.js + Express 5 + TypeScript |
 | AI | DeepSeek (`https://api.deepseek.com`, `/chat/completions`, JSON mode) via the `openai` SDK |
+| Shop listings | SerpApi Google Shopping search, called from the server |
 | Voices | ElevenLabs text-to-speech, called from the server (`/v1/text-to-speech/{voice_id}`), with browser speech as a fallback |
 | Validation | Zod (requests and AI replies) |
 | Security | Helmet, CORS allowlist, `express-rate-limit`, 64 KB body limit; both API keys stay on the server |
@@ -109,6 +111,8 @@ Open **http://localhost:5173**. In development, Vite proxies `/api` to the backe
 | `CORS_ORIGIN` | `http://localhost:5173` | Comma-separated list of browser origins allowed to call the API |
 | `AI_RATE_LIMIT_PER_MINUTE` | `10` | Debates allowed per IP per minute |
 | `DEEPSEEK_TIMEOUT_MS` | `120000` | Timeout for each DeepSeek attempt |
+| `SERPAPI_API_KEY` | none | Optional. Turns on live shop listings. **Server only.** |
+| `SHOPPING_RATE_LIMIT_PER_MINUTE` | `20` | Shop searches allowed per IP per minute |
 | `ELEVENLABS_API_KEY` | none | Optional. Turns on natural voices. **Server only.** |
 | `ELEVENLABS_MODEL` | `eleven_flash_v2_5` | ElevenLabs model (fast and cheap). `eleven_multilingual_v2` sounds richer but is slower. |
 | `ELEVENLABS_VOICE_PRACTICAL` | `onwK4e9ZLuTAKqWW03F9` (Daniel) | Professor Pip's voice ID |
@@ -149,6 +153,12 @@ If `DEEPSEEK_API_KEY` is missing or still the placeholder, the server runs in **
   }
 }
 ```
+
+### `POST /api/products`
+```json
+{ "query": "reading journal", "budget": 3000, "currency": "INR" }
+```
+Returns `{ query, currency, listings: [{ title, store, price, priceText, url, image }], totalFound, fetchedAt }`. Listings come straight from Google Shopping via SerpApi, filtered to `price ≤ budget`, the right currency and `https` links. Results are cached for 6 hours. Returns `404` when `SERPAPI_API_KEY` isn't set.
 
 ### `POST /api/tts`
 ```json
@@ -210,7 +220,7 @@ DEEPSEEK_API_KEY=sk-mock DEEPSEEK_BASE_URL=http://localhost:5055 PORT=5077 npx t
 ```
 Then enter an interest named after a scenario, e.g. `scenario-malformed`. The scenarios are:
 `good`, `malformed`, `malformed-then-good`, `empty-then-good`, `overbudget-then-good`, `server-error`, `flaky`, `ratelimit`, `auth`, `unknown-model` and `slow`.
-The same mock fakes ElevenLabs too. Start the API with `ELEVENLABS_API_KEY=mock ELEVENLABS_BASE_URL=http://localhost:5055` and every line plays a short tone, a different pitch for each character. Use `ELEVENLABS_API_KEY=bad` to watch the fallback to browser voices. Each one was run end to end during development. The recoverable cases succeed after retrying, and the others show friendly error codes in the UI.
+The same mock fakes SerpApi too: start the API with `SERPAPI_API_KEY=mock SERPAPI_BASE_URL=http://localhost:5055` to see listings, some priced over budget so you can watch the filter work. It fakes ElevenLabs too. Start the API with `ELEVENLABS_API_KEY=mock ELEVENLABS_BASE_URL=http://localhost:5055` and every line plays a short tone, a different pitch for each character. Use `ELEVENLABS_API_KEY=bad` to watch the fallback to browser voices. Each one was run end to end during development. The recoverable cases succeed after retrying, and the others show friendly error codes in the UI.
 
 ---
 
@@ -226,7 +236,7 @@ NODE_ENV=production npm start
 #### Render (one click with the included `render.yaml`)
 1. Push this project to a GitHub repository. `.env` files are git-ignored, so your keys stay on your machine.
 2. In the [Render dashboard](https://dashboard.render.com): **New → Blueprint**, then pick the repository.
-3. Render reads `render.yaml` and asks for `DEEPSEEK_API_KEY` and `ELEVENLABS_API_KEY`. Paste them in (leave ElevenLabs empty to use browser voices).
+3. Render reads `render.yaml` and asks for `DEEPSEEK_API_KEY`, `ELEVENLABS_API_KEY` and `SERPAPI_API_KEY`. Paste them in (leave the optional ones empty to use browser voices and search links).
 4. Click **Apply**. The first build takes a few minutes, then the app is live at `https://santas-workshop-XXXX.onrender.com`. Render checks `/api/health`.
 
 Notes:
@@ -248,7 +258,7 @@ Notes:
 
 ## 🔒 Safety and honesty notes
 - The DeepSeek and ElevenLabs keys only exist on the server and are never sent to the browser. The voice route is rate-limited, caps each line at 600 characters, and only accepts the four character names, so the endpoint can't be used to voice arbitrary long text.
-- Every price is labelled **"est."** and every link is a **shop search**. The app never invents product listings, verified prices, reviews or stock levels.
+- The AI's prices are labelled **"est."**. Real listings only come from Google Shopping (via SerpApi), are shown exactly as returned with the time they were checked, and are filtered to the budget. The app never invents product listings, prices, reviews or stock levels.
 - For very small budgets (≈ ₹600 / $12 / €12 / £10 or less), the prompt steers the elves towards handmade gifts and low-cost experiences.
 
 Made with ❤️, ☕ and a lot of elf arguments.

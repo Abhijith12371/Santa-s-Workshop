@@ -1,6 +1,8 @@
 import { ExternalLink } from "lucide-react";
 import { ELVES } from "../lib/elves";
 import { money } from "../lib/format";
+import { shoppingLive } from "../lib/shop";
+import { LiveListings } from "./LiveListings";
 import type { Gift } from "../types";
 
 const SCORE_LABELS: [keyof Gift["scores"], string][] = [
@@ -32,7 +34,7 @@ export function SearchLinks({ links }: { links: Gift["searchLinks"] }) {
   );
 }
 
-export function GiftCard({ gift, compact = false }: { gift: Gift; compact?: boolean }) {
+export function GiftCard({ gift, compact = false, budget }: { gift: Gift; compact?: boolean; budget?: number }) {
   const elf = ELVES[gift.elf];
   return (
     <article className="parchment parchment-edge relative h-full rounded-3xl p-5" aria-label={`${gift.name}, proposed by ${elf.name}`}>
@@ -63,7 +65,8 @@ export function GiftCard({ gift, compact = false }: { gift: Gift; compact?: bool
         ))}
       </dl>
       {!compact && (
-        <div className="mt-4">
+        <div className="mt-4 space-y-3">
+          {budget && shoppingLive() && <LiveListings query={gift.searchQuery || gift.name} budget={budget} currency={gift.currency} />}
           <SearchLinks links={gift.searchLinks} />
           <p className="mt-2 text-[11px] text-wood">Prices are AI estimates. Links open shop searches, not verified listings.</p>
         </div>

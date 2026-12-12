@@ -6,6 +6,8 @@ import { Elf } from "../components/art/Elf";
 import { StringLights } from "../components/art/Decor";
 import { Santa } from "../components/art/Santa";
 import { GiftCard, PriceTag, SearchLinks } from "../components/GiftCard";
+import { LiveListings } from "../components/LiveListings";
+import { shoppingLive } from "../lib/shop";
 import { sfx } from "../lib/audio";
 import { ELVES, ELF_ORDER } from "../lib/elves";
 import { money } from "../lib/format";
@@ -196,12 +198,18 @@ export function Verdict({ result, recipient, saved, replacing, busy, onSave, onR
                 </div>
               </div>
 
+              {shoppingLive() && (
+                <div className="mt-5">
+                  <LiveListings query={winner.searchQuery || winner.name} budget={recipient.budget} currency={winner.currency} recipientName={recipient.name} auto />
+                </div>
+              )}
+
               <div className="mt-5">
                 <h3 className="mb-2 flex items-center gap-2 font-display text-sm font-bold uppercase tracking-wider text-wood-dark">
-                  <Search className="h-4 w-4" aria-hidden /> Search for this gift
+                  <Search className="h-4 w-4" aria-hidden /> {shoppingLive() ? "Or search more shops" : "Search for this gift"}
                 </h3>
                 <SearchLinks links={winner.searchLinks} />
-                <p className="mt-2 text-[11px] text-wood">Price is an AI estimate. Links open shop search results — we never invent listings, reviews or stock.</p>
+                <p className="mt-2 text-[11px] text-wood">Santa&apos;s price is an AI estimate. These links open shop search results; we never invent listings, reviews or stock.</p>
               </div>
 
               <div className="mt-6 flex flex-wrap gap-3">
@@ -222,7 +230,7 @@ export function Verdict({ result, recipient, saved, replacing, busy, onSave, onR
             <aside className="flex flex-col gap-4" aria-label="Other recommendations">
               <h3 className="font-display text-2xl font-black text-cream">Runner-ups from the debate</h3>
               {runnersUp.map((g) => (
-                <GiftCard key={g.id} gift={g} />
+                <GiftCard key={g.id} gift={g} budget={recipient.budget} />
               ))}
               {result.alternatives.length > 0 && (
                 <div className="parchment rounded-3xl p-5">

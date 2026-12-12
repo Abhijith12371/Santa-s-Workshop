@@ -15,4 +15,9 @@ app.listen(config.port, () => {
       ? `   Voices: ElevenLabs (${config.elevenLabs.model})`
       : "   Voices: browser speech synthesis (set ELEVENLABS_API_KEY for natural voices)",
   );
+  console.log(
+    config.shopping.enabled
+      ? "   Shop listings: live (SerpApi Google Shopping)"
+      : "   Shop listings: search links only (set SERPAPI_API_KEY for live listings)",
+  );
 });

@@ -20,6 +20,8 @@ services:
         sync: false
       - key: ELEVENLABS_API_KEY
         sync: false
+      - key: SERPAPI_API_KEY
+        sync: false
       - key: DEEPSEEK_MODEL
         value: deepseek-flash
       - key: DEEPSEEK_FALLBACK_MODEL
@@ -30,3 +32,5 @@ services:
         value: "10"
       - key: TTS_RATE_LIMIT_PER_MINUTE
         value: "80"
+      - key: SHOPPING_RATE_LIMIT_PER_MINUTE
+        value: "20"

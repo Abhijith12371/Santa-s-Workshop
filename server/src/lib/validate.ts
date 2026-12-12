@@ -139,6 +139,7 @@ export function validateAiReply(
     id: `gift_${i + 1}`,
     elf: g.elf,
     name: g.name,
+    searchQuery: g.searchQuery && g.searchQuery.length >= 3 ? g.searchQuery : g.name,
     estimatedPrice: roundMoney(g.estimatedPrice, currency),
     currency,
     priceIsEstimate: true,
@@ -150,7 +151,7 @@ export function validateAiReply(
       creativity: round1(g.scores.creativity),
       budgetFit: round1(g.scores.budgetFit),
     },
-    searchLinks: buildSearchLinks(g.name, currency),
+    searchLinks: buildSearchLinks(g.searchQuery && g.searchQuery.length >= 3 ? g.searchQuery : g.name, currency),
   }));
   const winningGift = gifts[chosen.indexOf(winner!)];
 

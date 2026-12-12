@@ -16,6 +16,7 @@ const EXAMPLE = {
       id: "gift_1",
       elf: "practical",
       name: "Gift name",
+      searchQuery: "coffee mug warmer",
       estimatedPrice: 1500,
       currency: "INR",
       description: "One or two sentences describing the gift.",
@@ -66,6 +67,7 @@ THE CHARACTERS
 RULES
 - Produce exactly 3 gifts: one per elf, in the order practical, sentimental, chaotic, with ids "gift_1", "gift_2", "gift_3". The three gifts must be clearly different ideas.
 - Every estimatedPrice must be a positive number in the requested currency and MUST be less than or equal to the budget. Prices are rough estimates — never claim a verified price, a specific store listing, reviews, stock or availability. Do not include URLs.
+- Every gift has a "searchQuery": 2–6 plain words a shopper would type to find that kind of product in a store (no names of people, no personalisation details, no brand unless essential). Example: gift "Maya's Cozy Reading Journal & Playlist Cards" → searchQuery "reading journal".
 - If the budget is small, favour handmade gifts, DIY kits, printable/hand-written items, home-cooked treats or low-cost experiences.
 - Respect the "things to avoid" list completely.
 - Scores (practicality, sentimentalValue, creativity, budgetFit) are numbers from 0 to 10.

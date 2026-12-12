@@ -11,6 +11,7 @@ import { config } from "./config.js";
 import { currentModel } from "./lib/deepseek.js";
 import { AppError } from "./lib/errors.js";
 import { synthesize, ttsRequestSchema } from "./lib/elevenlabs.js";
+import { findProducts, productsRequestSchema } from "./lib/products.js";
 import { generateDebate, regenerateDebate } from "./orchestrator.js";
 import { generateRequestSchema, regenerateRequestSchema, type DebateResult } from "./schemas.js";
 
@@ -71,6 +72,7 @@ export function createApp() {
       provider: "deepseek",
       model: config.hasApiKey ? currentModel() : null,
       tts: config.elevenLabs.enabled ? "elevenlabs" : "browser",
+      shopping: config.shopping.enabled ? "live" : "search-links",
       time: new Date().toISOString(),
     });
   });
@@ -110,6 +112,24 @@ export function createApp() {
       const audio = await synthesize(text, speaker);
       res.setHeader("Cache-Control", "private, max-age=3600");
       res.json({ audio: audio.body.toString("base64"), contentType: audio.contentType, alignment: audio.alignment });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  const shopLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: config.shopping.ratePerMinute,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    handler: (_req, res) =>
+      res.status(429).json({ error: { code: "RATE_LIMITED", message: "Too many shop searches. Try again in a minute." } }),
+  });
+
+  app.post("/api/products", shopLimiter, async (req, res, next) => {
+    try {
+      const { query, budget, currency } = parse(productsRequestSchema, req.body);
+      res.json(await findProducts(query, budget, currency));
     } catch (e) {
       next(e);
     }

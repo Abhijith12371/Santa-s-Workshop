@@ -436,7 +436,7 @@ export function DebateStage({ result, recipient, onFinish, onExit }: Props) {
 
       {/* Gift detail modal */}
       <Modal open={!!openGift} onClose={() => setOpenGift(null)} label="Gift details">
-        {openGift && <GiftCard gift={result.gifts.find((g) => g.id === openGift)!} />}
+        {openGift && <GiftCard gift={result.gifts.find((g) => g.id === openGift)!} budget={recipient.budget} />}
       </Modal>
 
       {/* Transcript drawer */}

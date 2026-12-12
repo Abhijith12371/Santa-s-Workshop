@@ -128,6 +128,7 @@ export const aiGiftSchema = z.object({
   id: z.string().optional(),
   elf: normalizedElf,
   name: z.string().trim().min(2).max(140),
+  searchQuery: z.string().trim().max(80).optional().catch(undefined),
   estimatedPrice: z.coerce.number().refine(Number.isFinite, "Price must be a number").positive("Gift prices must be positive"),
   currency: z.string().optional(),
   description: z.string().trim().min(5).max(800),
@@ -193,6 +194,8 @@ export interface Gift {
   id: string;
   elf: ElfId;
   name: string;
+  /** Short store-search phrase for this kind of product (used for shop links and live listings). */
+  searchQuery: string;
   estimatedPrice: number;
   currency: Currency;
   priceIsEstimate: true;

@@ -37,6 +37,33 @@ http.createServer((req, res) => {
   req.on("data", (d) => (body += d));
   req.on("end", () => {
     if (req.url === "/log") { res.end(JSON.stringify(log)); return; }
+    // Fake SerpApi Google Shopping: GET /search.json?engine=google_shopping&q=…&gl=…
+    if (req.url?.startsWith("/search.json")) {
+      const u = new URL(req.url, "http://mock");
+      const q = u.searchParams.get("q") ?? "";
+      const gl = u.searchParams.get("gl") ?? "us";
+      log.push(`shop q="${q}" gl=${gl} key=${u.searchParams.get("api_key")}`);
+      if (u.searchParams.get("api_key") === "bad") { res.writeHead(401); res.end('{"error":"Invalid API key. Your API key should be here: https://serpapi.com/manage-api-key"}'); return; }
+      if (/nothing/i.test(q)) { res.end('{"error":"Google hasn\'t returned any results for this query."}'); return; }
+      const sym: Record<string, [string, number]> = { in: ["₹", 400], us: ["$", 8], de: ["€", 7], uk: ["£", 6] };
+      const [c, base] = sym[gl] ?? sym.us;
+      const stores = ["Amazon", "Flipkart", "Etsy", "Target", "Myntra", "eBay"];
+      const results = [0.6, 1.4, 3, 9, 2.2, 0.9].map((m, i) => {
+        const price = Math.round(base * m * (1 + (q.length % 5) / 10));
+        return {
+          position: i + 1,
+          title: `${q.replace(/\b\w/g, (x) => x.toUpperCase())} ${["Classic", "Deluxe", "Gift Set", "Premium Edition", "Mini", "Starter Kit"][i]}`,
+          source: stores[i],
+          price: `${c}${price.toLocaleString("en-US")}.00`,
+          extracted_price: price,
+          product_link: `https://www.google.com/shopping/product/mock${i}?q=${encodeURIComponent(q)}`,
+          thumbnail: `https://placehold.co/96x96/png?text=${encodeURIComponent(stores[i])}`,
+        };
+      });
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ shopping_results: results }));
+      return;
+    }
     const j = JSON.parse(body || "{}");
     const tts = req.url?.match(/^\/v1\/text-to-speech\/([^/?]+)/);
     if (tts) {

@@ -1,4 +1,4 @@
-import type { DebateResult, FeedbackOption, Recipient } from "../types";
+import type { Currency, DebateResult, FeedbackOption, Recipient } from "../types";
 
 /** Only the backend URL is configurable from the frontend — the DeepSeek key lives on the server only. */
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
@@ -54,6 +54,24 @@ export interface Health {
   mode: "ai" | "demo";
   model: string | null;
   tts?: "elevenlabs" | "browser";
+  shopping?: "live" | "search-links";
+}
+
+export interface Listing {
+  title: string;
+  store: string;
+  price: number;
+  priceText: string;
+  url: string;
+  image?: string;
+}
+
+export interface ProductsResult {
+  query: string;
+  currency: Currency;
+  listings: Listing[];
+  totalFound: number;
+  fetchedAt: string;
 }
 
 export const api = {
@@ -75,4 +93,6 @@ export const api = {
       body: JSON.stringify({ recipient, previous, feedback, demo: opts.demo || undefined }),
       signal: opts.signal,
     }),
+  products: (query: string, budget: number, currency: Currency) =>
+    request<ProductsResult>("/api/products", { method: "POST", body: JSON.stringify({ query, budget, currency }), timeoutMs: 25000 }),
 };

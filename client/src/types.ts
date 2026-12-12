@@ -36,6 +36,8 @@ export interface Gift {
   id: string;
   elf: ElfId;
   name: string;
+  /** Short store-search phrase (older saved results may not have it). */
+  searchQuery?: string;
   estimatedPrice: number;
   currency: Currency;
   priceIsEstimate: true;

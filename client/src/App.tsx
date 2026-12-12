@@ -11,6 +11,7 @@ import { useEasterEggs } from "./lib/easterEggs";
 import { recipientLabel, uid } from "./lib/format";
 import { useSettings } from "./lib/settings";
 import { setVoiceProvider, type VoiceProvider } from "./lib/speech";
+import { setShoppingLive } from "./lib/shop";
 import { useLocalStorage } from "./lib/storage";
 import type { Currency, DebateResult, FeedbackOption, Recipient, SavedGift } from "./types";
 import { DebateStage } from "./views/DebateStage";
@@ -56,6 +57,7 @@ export default function App() {
         setHealth(h);
         const vp: VoiceProvider = h.tts === "elevenlabs" ? "elevenlabs" : "browser";
         setVoiceProvider(vp);
+        setShoppingLive(h.shopping === "live");
         setVoiceProviderState(vp);
       })
       .catch(() => setHealth(null));
