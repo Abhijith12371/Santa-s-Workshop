@@ -1,0 +1,19 @@
+{
+  "name": "santas-workshop-elf-debate",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Santa's Workshop \u00e2\u20ac\u201d The Great Elf Debate. AI-powered gift finder where three elves debate and Santa decides.",
+  "scripts": {
+    "install:all": "npm install && npm install --prefix server && npm install --prefix client",
+    "dev": "concurrently -n server,client -c red,green \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "build": "npm run build --prefix server && npm run build --prefix client",
+    "start": "npm run start --prefix server",
+    "test": "npm test --prefix server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
+}

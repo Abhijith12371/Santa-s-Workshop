@@ -1,0 +1,113 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-night font-body text-cream antialiased;
+    min-height: 100vh;
+  }
+  :focus-visible {
+    outline: 3px solid #f2c96b;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Warm wood-panelled workshop wall, built from layered gradients (no image assets needed). */
+  .wood-wall {
+    background-color: #4a2a16;
+    background-image:
+      radial-gradient(ellipse at 50% 120%, rgba(242, 140, 40, 0.35), transparent 60%),
+      repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.28) 0 2px, transparent 2px 120px),
+      repeating-linear-gradient(90deg, transparent 0 37px, rgba(255, 220, 170, 0.04) 37px 39px, transparent 39px 83px),
+      repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.05) 0 3px, transparent 3px 9px),
+      linear-gradient(180deg, #2a160b 0%, #5a3418 40%, #6b3f22 100%);
+  }
+  .wood-plank {
+    background-color: #7a4a26;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 2px, transparent 2px 34px),
+      repeating-linear-gradient(90deg, rgba(255, 220, 170, 0.06) 0 1px, transparent 1px 13px),
+      linear-gradient(180deg, #8f5a33, #5a3418);
+  }
+  .parchment {
+    background-color: #efdcb3;
+    background-image:
+      radial-gradient(circle at 20% 15%, rgba(255, 255, 255, 0.45), transparent 40%),
+      radial-gradient(circle at 85% 90%, rgba(160, 110, 50, 0.25), transparent 45%),
+      radial-gradient(circle at 50% 50%, transparent 60%, rgba(140, 90, 40, 0.28) 100%);
+    color: #3a2412;
+    @apply shadow-parchment;
+  }
+  .parchment-edge {
+    border: 2px solid rgba(120, 80, 30, 0.35);
+    outline: 1px dashed rgba(120, 80, 30, 0.35);
+    outline-offset: -8px;
+  }
+  .btn-festive {
+    @apply relative inline-flex items-center justify-center gap-2 rounded-full px-7 py-3 font-display text-lg font-bold tracking-wide text-cream transition;
+    background: linear-gradient(180deg, #d63a3a, #9b1a22);
+    box-shadow: 0 6px 0 #5e0f14, 0 10px 24px rgba(0, 0, 0, 0.4), inset 0 2px 0 rgba(255, 255, 255, 0.25);
+  }
+  .btn-festive:hover:not(:disabled) {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+  }
+  .btn-festive:active:not(:disabled) {
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 #5e0f14, 0 4px 10px rgba(0, 0, 0, 0.4), inset 0 2px 0 rgba(255, 255, 255, 0.25);
+  }
+  .btn-festive:disabled {
+    @apply cursor-not-allowed opacity-60;
+  }
+  .btn-green {
+    background: linear-gradient(180deg, #2f7a4e, #174a2c);
+    box-shadow: 0 6px 0 #0c2a18, 0 10px 24px rgba(0, 0, 0, 0.4), inset 0 2px 0 rgba(255, 255, 255, 0.2);
+  }
+  .btn-gold {
+    color: #3a2412;
+    background: linear-gradient(180deg, #f6d27a, #c98f2a);
+    box-shadow: 0 6px 0 #7a5412, 0 10px 24px rgba(0, 0, 0, 0.4), inset 0 2px 0 rgba(255, 255, 255, 0.45);
+  }
+  .btn-ghost {
+    @apply inline-flex items-center gap-2 rounded-full border border-cream/25 bg-black/20 px-4 py-2 text-sm font-semibold text-cream transition hover:bg-black/35 hover:border-gold/60;
+  }
+  .btn-ink {
+    @apply inline-flex items-center gap-2 rounded-full border border-wood/40 bg-white/40 px-4 py-2 text-sm font-bold text-wood-dark transition hover:bg-white/70;
+  }
+  .field-label {
+    @apply mb-1.5 block font-display text-sm font-bold uppercase tracking-wider text-wood-dark;
+  }
+  .field-input {
+    @apply w-full rounded-xl border-2 border-wood/30 bg-[#fbf3df] px-4 py-2.5 text-[#2a1a0c] placeholder:text-[#9a8466] shadow-inner transition focus:border-cranberry focus:outline-none focus:ring-4 focus:ring-cranberry/20;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-sm font-bold transition select-none;
+  }
+  .title-glow {
+    text-shadow: 0 2px 0 #5e0f14, 0 0 30px rgba(242, 201, 107, 0.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-twinkle,
+  .animate-flicker,
+  .animate-sway {
+    animation: none !important;
+  }
+}
+.reduce-motion .animate-twinkle,
+.reduce-motion .animate-flicker,
+.reduce-motion .animate-sway {
+  animation: none !important;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
