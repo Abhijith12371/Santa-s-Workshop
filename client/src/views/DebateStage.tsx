@@ -1,8 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronsRight, FastForward, Gauge, History, Pause, Play, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Elf, type Reaction } from "../components/art/Elf";
-import { StringLights, WorkshopWindow } from "../components/art/Decor";
 import { GiftCard } from "../components/GiftCard";
 import { sfx } from "../lib/audio";
 import { ELVES, ELF_ORDER, ROUND_INFO } from "../lib/elves";
@@ -26,25 +24,26 @@ const EMOTE: Partial<Record<Expression, string>> = {
   mischievous: "😈",
 };
 
-function listenerState(elf: ElfId, line: DebateLine | null): { expression: Expression; reaction: Reaction } {
-  if (!line) return { expression: "confident", reaction: "idle" };
+function listenerEmote(elf: ElfId, line: DebateLine | null): Expression {
+  if (!line) return "confident";
   if (line.target === elf) {
     const hurt: Record<ElfId, Expression> = { practical: "shocked", sentimental: "sad", chaotic: "angry" };
-    return { expression: hurt[elf], reaction: "shake" };
+    return hurt[elf];
   }
-  if (line.round === 1) return { expression: elf === "chaotic" ? "mischievous" : "thinking", reaction: "idle" };
+  if (line.round === 1) return elf === "chaotic" ? "mischievous" : "thinking";
   const bystander: Record<ElfId, Expression> = { practical: "thinking", sentimental: "shocked", chaotic: "laughing" };
-  return { expression: bystander[elf], reaction: "idle" };
+  return bystander[elf];
 }
 
 interface Props {
   result: DebateResult;
   recipient: Recipient;
+  onActiveElfChange?: (elf: ElfId | null) => void;
   onFinish: () => void;
   onExit: () => void;
 }
 
-export function DebateStage({ result, recipient, onFinish, onExit }: Props) {
+export function DebateStage({ result, recipient, onActiveElfChange, onFinish, onExit }: Props) {
   const { settings, update } = useSettings();
   const speed = settings.debateSpeed;
 
@@ -206,187 +205,96 @@ export function DebateStage({ result, recipient, onFinish, onExit }: Props) {
 
   useEffect(() => () => stopSpeaking(), []);
 
-  const speakerIdx = line ? ELF_ORDER.indexOf(line.speaker) : 1;
-  const camera = settings.reducedMotion || !line ? { x: "0%", scale: 1 } : { x: `${(1 - speakerIdx) * 5}%`, scale: 1.06 };
+  // Sync 3D camera with the active speaking elf
+  useEffect(() => {
+    onActiveElfChange?.(line ? line.speaker : null);
+  }, [line, onActiveElfChange]);
+
   const spoken = steps.slice(0, stepIdx + 1).filter((s): s is Extract<Step, { kind: "line" }> => s.kind === "line");
   const progress = (stepIdx + (typingDone ? 1 : chars / Math.max(1, line?.dialogue.length ?? 1))) / steps.length;
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-3 px-2 pb-10 sm:px-4">
-      {/* Round indicator + controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <ol className="flex items-center gap-1.5" aria-label="Debate rounds">
-          {([1, 2, 3] as const).map((r) => (
-            <li key={r} className="flex items-center gap-1.5">
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wider transition sm:text-sm ${
-                  r === round ? "bg-gold text-wood-dark shadow-glow" : r < round ? "bg-holly text-cream" : "bg-black/30 text-cream/50"
-                }`}
-                aria-current={r === round ? "step" : undefined}
-              >
-                {ROUND_INFO[r].title}
-                <span className="hidden md:inline"> · {ROUND_INFO[r].subtitle}</span>
-              </span>
-              {r < 3 && <span className="h-0.5 w-3 bg-cream/20" />}
-            </li>
-          ))}
-        </ol>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {result.mode === "demo" && <span className="rounded-full bg-gold px-2.5 py-1 text-[11px] font-extrabold uppercase text-wood-dark">Demo debate</span>}
-          <button type="button" className="btn-ghost" onClick={() => setPaused((p) => !p)} aria-label={paused ? "Resume debate" : "Pause debate"}>
-            {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-            <span className="hidden sm:inline">{paused ? "Resume" : "Pause"}</span>
-          </button>
-          <button type="button" className="btn-ghost" onClick={skipLine} aria-label="Skip to next line">
-            <ChevronsRight className="h-4 w-4" />
-            <span className="hidden sm:inline">Next</span>
-          </button>
-          <button
-            type="button"
-            className="btn-ghost"
-            onClick={() => update({ debateSpeed: speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1 })}
-            aria-label={`Playback speed ${speed}x`}
-          >
-            <Gauge className="h-4 w-4" /> {speed}×
-          </button>
-          <button type="button" className="btn-ghost" onClick={() => setShowLog(true)} aria-label="Show debate transcript">
-            <History className="h-4 w-4" />
-          </button>
-          <button type="button" className="btn-ghost border-gold/60 text-gold-light" onClick={finish}>
-            <FastForward className="h-4 w-4" /> Skip to Santa
-          </button>
+    <div className="mx-auto flex min-h-[calc(100vh-88px)] max-w-6xl flex-col justify-between gap-3 px-2 pb-6 sm:px-4">
+      {/* Top bar: Round indicator + controls */}
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <ol className="flex items-center gap-1.5" aria-label="Debate rounds">
+            {([1, 2, 3] as const).map((r) => (
+              <li key={r} className="flex items-center gap-1.5">
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wider backdrop-blur-md transition sm:text-sm ${
+                    r === round ? "bg-gold text-wood-dark shadow-glow" : r < round ? "bg-holly text-cream" : "bg-black/50 text-cream/60"
+                  }`}
+                  aria-current={r === round ? "step" : undefined}
+                >
+                  {ROUND_INFO[r].title}
+                  <span className="hidden md:inline"> · {ROUND_INFO[r].subtitle}</span>
+                </span>
+                {r < 3 && <span className="h-0.5 w-3 bg-cream/25" />}
+              </li>
+            ))}
+          </ol>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {result.mode === "demo" && <span className="rounded-full bg-gold px-2.5 py-1 text-[11px] font-extrabold uppercase text-wood-dark">Demo debate</span>}
+            <button type="button" className="btn-ghost bg-black/50 backdrop-blur-md" onClick={() => setPaused((p) => !p)} aria-label={paused ? "Resume debate" : "Pause debate"}>
+              {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+              <span className="hidden sm:inline">{paused ? "Resume" : "Pause"}</span>
+            </button>
+            <button type="button" className="btn-ghost bg-black/50 backdrop-blur-md" onClick={skipLine} aria-label="Skip to next line">
+              <ChevronsRight className="h-4 w-4" />
+              <span className="hidden sm:inline">Next</span>
+            </button>
+            <button
+              type="button"
+              className="btn-ghost bg-black/50 backdrop-blur-md"
+              onClick={() => update({ debateSpeed: speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1 })}
+              aria-label={`Playback speed ${speed}x`}
+            >
+              <Gauge className="h-4 w-4" /> {speed}×
+            </button>
+            <button type="button" className="btn-ghost bg-black/50 backdrop-blur-md" onClick={() => setShowLog(true)} aria-label="Show debate transcript">
+              <History className="h-4 w-4" />
+            </button>
+            <button type="button" className="btn-ghost border-gold/60 bg-black/50 text-gold-light backdrop-blur-md" onClick={finish}>
+              <FastForward className="h-4 w-4" /> Skip to Santa
+            </button>
+          </div>
+        </div>
+
+        {/* progress */}
+        <div className="h-1.5 overflow-hidden rounded-full bg-black/45 backdrop-blur-sm" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} aria-label="Debate progress">
+          <motion.div className="h-full bg-gradient-to-r from-cranberry via-gold to-holly-light" animate={{ width: `${progress * 100}%` }} />
         </div>
       </div>
 
-      {/* progress */}
-      <div className="h-1.5 overflow-hidden rounded-full bg-black/30" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} aria-label="Debate progress">
-        <motion.div className="h-full bg-gradient-to-r from-cranberry via-gold to-holly-light" animate={{ width: `${progress * 100}%` }} />
-      </div>
-
-      {/* STAGE */}
-      <div className="wood-wall relative overflow-hidden rounded-[28px] border-4 border-wood-dark shadow-2xl">
-        <StringLights className="pointer-events-none absolute inset-x-0 top-0 z-10 h-9 w-full" count={16} />
-        <WorkshopWindow className="absolute left-1/2 top-8 h-24 w-20 -translate-x-1/2 opacity-90 sm:h-28 sm:w-24" />
-        {/* Fireplace glow */}
-        <div className="pointer-events-none absolute -bottom-10 left-1/2 h-40 w-3/4 -translate-x-1/2 rounded-full bg-ember/25 blur-3xl animate-flicker" />
-
-        {/* Spotlight on the speaker */}
-        <AnimatePresence>
-          {line && (
-            <motion.div
-              key={line.speaker}
-              className="pointer-events-none absolute top-0 z-0 h-full w-1/3"
-              style={{ left: `${speakerIdx * 33.33}%`, background: "radial-gradient(ellipse at 50% 70%, rgba(255,230,160,.35), transparent 65%)" }}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-            />
-          )}
-        </AnimatePresence>
-
-        <motion.div className="relative z-[1] pt-20 sm:pt-16" animate={camera} transition={{ type: "spring", stiffness: 60, damping: 18 }}>
-          <div className="grid grid-cols-3 items-end px-1 sm:px-10">
-            {ELF_ORDER.map((id) => {
-              const isSpeaker = line?.speaker === id;
-              const ls = listenerState(id, line);
-              const emote = line && !isSpeaker && line.target === id ? EMOTE[ls.expression] : isSpeaker ? EMOTE[line!.expression] : undefined;
-              return (
-                <div key={id} className="relative flex flex-col items-center">
-                  <AnimatePresence>
-                    {emote && (
-                      <motion.span
-                        key={`${stepIdx}-${id}`}
-                        className="absolute -top-2 right-[12%] z-10 text-2xl sm:text-3xl"
-                        initial={{ opacity: 0, y: 10, scale: 0.4 }}
-                        animate={{ opacity: 1, y: -8, scale: 1 }}
-                        exit={{ opacity: 0 }}
-                        aria-hidden
-                      >
-                        {emote}
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
-                  <motion.div animate={{ scale: isSpeaker ? 1.1 : 0.94, opacity: line && !isSpeaker ? 0.85 : 1, filter: line && !isSpeaker ? "saturate(.8)" : "saturate(1)" }} transition={{ type: "spring", stiffness: 120, damping: 14 }}>
-                    <Elf
-                      elf={id}
-                      size="min(26vw, 25vh, 190px)"
-                      talking={isSpeaker && !typingDone && !paused && !(line && live.speaker === line.speaker)}
-                      mouth={isSpeaker && line && live.speaker === line.speaker ? live.pose : null}
-                      expression={isSpeaker ? line!.expression : ls.expression}
-                      reaction={isSpeaker ? (typingDone ? "jump" : "idle") : ls.reaction}
-                      title={ELVES[id].name}
-                    />
-                  </motion.div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Table */}
-          <div className="relative -mt-14 px-2 sm:-mt-20 sm:px-6">
-            <div className="wood-plank relative h-20 rounded-t-[40px] border-t-4 border-wood-light shadow-[0_-6px_20px_rgba(0,0,0,.35)] sm:h-24">
-              <div className="absolute inset-x-0 top-2 grid grid-cols-3 px-1 sm:px-10">
-                {ELF_ORDER.map((id) => {
-                  const g = giftsByElf[id];
-                  const revealed = spoken.some((s) => s.line.round === 1 && s.line.speaker === id) || round > 1;
-                  const isSpeaker = line?.speaker === id;
-                  return (
-                    <div key={id} className="flex flex-col items-center">
-                      <div
-                        className={`mb-1 rounded-full px-2 py-0.5 font-display text-[11px] font-bold sm:text-sm ${isSpeaker ? "bg-gold text-wood-dark" : "bg-black/40 text-cream"}`}
-                      >
-                        {ELVES[id].name}
-                      </div>
-                      {g && revealed ? (
-                        <motion.button
-                          type="button"
-                          initial={{ y: -20, opacity: 0, rotate: -10 }}
-                          animate={{ y: 0, opacity: 1, rotate: 0 }}
-                          onClick={() => setOpenGift(g.id)}
-                          className="max-w-[95%] truncate rounded-lg border border-gold/50 bg-cream/90 px-2 py-0.5 text-[10px] font-bold text-wood-dark shadow hover:bg-white sm:text-xs"
-                          title={`See details: ${g.name}`}
-                        >
-                          🎁 {g.name}
-                        </motion.button>
-                      ) : (
-                        <span className="text-[10px] text-cream/50 sm:text-xs">🎁 ???</span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Round banner overlay */}
+      {/* Center transparent 3D viewport area for Round banner / Pause overlay */}
+      <div className="relative flex min-h-[220px] flex-1 items-center justify-center sm:min-h-[280px]">
         <AnimatePresence>
           {step?.kind === "round" && (
             <motion.div
               key={`round-${step.round}`}
-              className="absolute inset-0 z-20 grid place-items-center bg-black/45 backdrop-blur-[2px]"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
+              className="cursor-pointer rounded-3xl border border-gold/40 bg-black/60 px-8 py-6 text-center shadow-2xl backdrop-blur-md"
+              initial={{ scale: 0.6, rotate: -4, opacity: 0 }}
+              animate={{ scale: 1, rotate: 0, opacity: 1 }}
+              exit={{ scale: 1.15, opacity: 0 }}
+              transition={{ type: "spring", stiffness: 140, damping: 14 }}
               onClick={next}
             >
-              <motion.div initial={{ scale: 0.6, rotate: -6 }} animate={{ scale: 1, rotate: 0 }} exit={{ scale: 1.3, opacity: 0 }} transition={{ type: "spring", stiffness: 140, damping: 12 }} className="text-center">
-                <p className="font-festive text-3xl text-gold-light sm:text-5xl">{ROUND_INFO[step.round].title}</p>
-                <p className="title-glow font-display text-4xl font-black text-cream sm:text-6xl">{ROUND_INFO[step.round].subtitle}</p>
-                {step.round === 1 && (
-                  <p className="mt-3 text-cream/80">
-                    {recipient.groupSize
-                      ? `For ${recipient.name ?? "the group"} (${recipient.groupSize} people) · ${money(result.budget, result.currency)} each`
-                      : `For ${recipient.name ?? "your giftee"} · budget ${money(result.budget, result.currency)}`}
-                  </p>
-                )}
-              </motion.div>
+              <p className="font-festive text-3xl text-gold-light sm:text-5xl">{ROUND_INFO[step.round].title}</p>
+              <p className="title-glow font-display text-4xl font-black text-cream sm:text-6xl">{ROUND_INFO[step.round].subtitle}</p>
+              {step.round === 1 && (
+                <p className="mt-3 text-cream/85">
+                  {recipient.groupSize
+                    ? `For ${recipient.name ?? "the group"} (${recipient.groupSize} people) · ${money(result.budget, result.currency)} each`
+                    : `For ${recipient.name ?? "your giftee"} · budget ${money(result.budget, result.currency)}`}
+                </p>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
 
         {paused && (
-          <div className="absolute inset-0 z-20 grid place-items-center bg-black/40">
+          <div className="rounded-3xl bg-black/55 p-4 backdrop-blur-md">
             <button type="button" onClick={() => setPaused(false)} className="btn-festive btn-gold">
               <Play className="h-5 w-5" /> Resume the debate
             </button>
@@ -394,49 +302,89 @@ export function DebateStage({ result, recipient, onFinish, onExit }: Props) {
         )}
       </div>
 
-      {/* Dialogue box */}
-      <div className={`grid gap-3 ${pitchedGift ? "lg:grid-cols-[1.4fr_1fr]" : ""}`}>
-        <div className="parchment parchment-edge relative min-h-[150px] rounded-3xl px-5 pb-5 pt-7 sm:px-7" onClick={skipLine} role="presentation">
-          <AnimatePresence mode="wait">
-            {line ? (
-              <motion.div key={stepIdx} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-                <div
-                  className="absolute -top-4 left-5 flex items-center gap-2 rounded-full px-4 py-1 font-display text-sm font-bold text-cream shadow-lg"
-                  style={{ background: ELVES[line.speaker].color }}
-                >
-                  {ELVES[line.speaker].name}
-                  {line.target && <span className="font-body text-xs font-semibold opacity-85">→ {ELVES[line.target].name}</span>}
+      {/* Bottom: Elf pitch pills + Dialogue box */}
+      <div className="flex flex-col gap-3">
+        <div className="grid grid-cols-3 gap-2">
+          {ELF_ORDER.map((id) => {
+            const g = giftsByElf[id];
+            const revealed = spoken.some((s) => s.line.round === 1 && s.line.speaker === id) || round > 1;
+            const isSpeaker = line?.speaker === id;
+            const expr = isSpeaker ? line!.expression : listenerEmote(id, line);
+            const emote = line && (isSpeaker || line.target === id) ? EMOTE[expr] : undefined;
+            return (
+              <div key={id} className="flex flex-col items-center gap-1">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 font-display text-[11px] font-bold backdrop-blur-md transition sm:text-sm ${
+                      isSpeaker ? "bg-gold text-wood-dark shadow-glow" : "bg-black/55 text-cream/85"
+                    }`}
+                  >
+                    {ELVES[id].name}
+                  </span>
+                  {emote && <span className="text-lg sm:text-xl" aria-hidden>{emote}</span>}
                 </div>
-                <p className="font-body text-lg font-semibold leading-relaxed text-wood-dark sm:text-xl">
-                  {line.dialogue.slice(0, chars)}
-                  {!typingDone && <span className="ml-0.5 inline-block h-5 w-2 animate-pulse bg-wood-dark/70 align-middle" />}
-                </p>
-                {typingDone && (
-                  <motion.span className="absolute bottom-3 right-5 text-xs font-bold text-wood" animate={{ x: [0, 4, 0] }} transition={{ repeat: Infinity, duration: 1 }}>
-                    Next ▸
-                  </motion.span>
+                {g && revealed ? (
+                  <motion.button
+                    type="button"
+                    initial={{ y: -12, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    onClick={() => setOpenGift(g.id)}
+                    className="max-w-full truncate rounded-lg border border-gold/50 bg-cream/95 px-2.5 py-0.5 text-[10px] font-bold text-wood-dark shadow-lg hover:bg-white sm:text-xs"
+                    title={`See details: ${g.name}`}
+                  >
+                    🎁 {g.name}
+                  </motion.button>
+                ) : (
+                  <span className="rounded-full bg-black/40 px-2 py-0.5 text-[10px] text-cream/60 backdrop-blur-sm sm:text-xs">🎁 ???</span>
                 )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className={`grid gap-3 ${pitchedGift ? "lg:grid-cols-[1.4fr_1fr]" : ""}`}>
+          <div className="parchment parchment-edge relative min-h-[140px] rounded-3xl px-5 pb-5 pt-7 shadow-2xl sm:px-7" onClick={skipLine} role="presentation">
+            <AnimatePresence mode="wait">
+              {line ? (
+                <motion.div key={stepIdx} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
+                  <div
+                    className="absolute -top-4 left-5 flex items-center gap-2 rounded-full px-4 py-1 font-display text-sm font-bold text-cream shadow-lg"
+                    style={{ background: ELVES[line.speaker].color }}
+                  >
+                    {ELVES[line.speaker].name}
+                    {line.target && <span className="font-body text-xs font-semibold opacity-85">→ {ELVES[line.target].name}</span>}
+                  </div>
+                  <p className="font-body text-lg font-semibold leading-relaxed text-wood-dark sm:text-xl">
+                    {line.dialogue.slice(0, chars)}
+                    {!typingDone && <span className="ml-0.5 inline-block h-5 w-2 animate-pulse bg-wood-dark/70 align-middle" />}
+                  </p>
+                  {typingDone && (
+                    <motion.span className="absolute bottom-3 right-5 text-xs font-bold text-wood" animate={{ x: [0, 4, 0] }} transition={{ repeat: Infinity, duration: 1 }}>
+                      Next ▸
+                    </motion.span>
+                  )}
+                </motion.div>
+              ) : (
+                <motion.p key="round" className="text-center font-display text-xl font-bold text-wood-dark" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                  The elves are taking their seats…
+                </motion.p>
+              )}
+            </AnimatePresence>
+            {/* Screen-reader friendly: announce full lines once typed */}
+            <p className="sr-only" aria-live="polite">
+              {line && typingDone ? `${ELVES[line.speaker].name}: ${line.dialogue}` : ""}
+            </p>
+          </div>
+          <AnimatePresence>
+            {pitchedGift && (
+              <motion.div key={pitchedGift.id} initial={{ opacity: 0, x: 30, rotate: 2 }} animate={{ opacity: 1, x: 0, rotate: 0 }} exit={{ opacity: 0, x: -20 }}>
+                <GiftCard gift={pitchedGift} compact />
               </motion.div>
-            ) : (
-              <motion.p key="round" className="text-center font-display text-xl font-bold text-wood-dark" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                The elves are taking their seats…
-              </motion.p>
             )}
           </AnimatePresence>
-          {/* Screen-reader friendly: announce full lines once typed */}
-          <p className="sr-only" aria-live="polite">
-            {line && typingDone ? `${ELVES[line.speaker].name}: ${line.dialogue}` : ""}
-          </p>
         </div>
-        <AnimatePresence>
-          {pitchedGift && (
-            <motion.div key={pitchedGift.id} initial={{ opacity: 0, x: 30, rotate: 2 }} animate={{ opacity: 1, x: 0, rotate: 0 }} exit={{ opacity: 0, x: -20 }}>
-              <GiftCard gift={pitchedGift} compact />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <p className="text-center text-xs text-cream/70 drop-shadow">Space = pause · → = next line · click a 🎁 pill to inspect a gift</p>
       </div>
-      <p className="text-center text-xs text-cream/50">Space = pause · → = next line · click the 🎁 on the table to inspect a gift</p>
 
       {/* Gift detail modal */}
       <Modal open={!!openGift} onClose={() => setOpenGift(null)} label="Gift details">

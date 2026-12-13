@@ -1,172 +1,209 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { DoorOpen, ScrollText } from "lucide-react";
-import { useState } from "react";
-import { Elf } from "../components/art/Elf";
-import { Fireplace, Present, Reindeer, StringLights, Tree, WorkshopWindow } from "../components/art/Decor";
-import { Santa } from "../components/art/Santa";
+import { ArrowLeft, Compass, DoorOpen, Eye, ScrollText, Volume2 } from "lucide-react";
+import { useEffect } from "react";
 import { sfx } from "../lib/audio";
-import { ELVES, ELF_ORDER } from "../lib/elves";
-import { speak } from "../lib/speech";
+import { ELVES } from "../lib/elves";
 import { useSettings } from "../lib/settings";
-import type { ElfId, Expression } from "../types";
+import { speak, stopSpeaking } from "../lib/speech";
+import type { ElfId } from "../types";
 
-const GREET: Record<ElfId, { line: string; expr: Expression }> = {
-  practical: { line: "Professor Pip, at your service. I have a checklist for this.", expr: "smug" },
-  sentimental: { line: "Holly Heart here! Every gift should hug the heart.", expr: "love" },
-  chaotic: { line: "JINGLE ZAP! Let's make Christmas WEIRD again!", expr: "mischievous" },
+const GREETING: Record<ElfId, string> = {
+  practical: "Professor Pip, at your service! I check that every gift is useful, durable, and inside your budget.",
+  sentimental: "Holly Heart here! I look for the gift with a story — the one that hugs the heart.",
+  chaotic: "JINGLE ZAP! I find the wild, surprising, fun gift that nobody else would ever think of!",
 };
 
-export function Landing({ onEnter, onNiceList, onStar }: { onEnter: () => void; onNiceList: () => void; onStar: () => void }) {
-  const { settings } = useSettings();
-  const [poked, setPoked] = useState<ElfId | "santa" | null>(null);
+interface LandingProps {
+  activeElf: ElfId | null;
+  exploreMode: boolean;
+  onSelectElf: (id: ElfId | null) => void;
+  onExploreMode: (explore: boolean) => void;
+  onEnter: () => void;
+  onNiceList: () => void;
+}
 
-  const poke = (who: ElfId | "santa") => {
-    setPoked(who);
-    if (who === "santa") sfx.hohoho();
-    else sfx.pop();
-    if (settings.voice) void speak(who === "santa" ? "Ho ho ho! Welcome to my workshop!" : GREET[who].line, who);
-    window.setTimeout(() => setPoked((p) => (p === who ? null : p)), 2800);
-  };
+export function Landing({
+  activeElf,
+  exploreMode,
+  onSelectElf,
+  onExploreMode,
+  onEnter,
+  onNiceList,
+}: LandingProps) {
+  const { settings } = useSettings();
+
+  useEffect(() => {
+    if (!activeElf) {
+      stopSpeaking();
+      return;
+    }
+    sfx.blip(activeElf === "chaotic" ? 1.5 : activeElf === "sentimental" ? 1.2 : 1);
+    if (settings.voice) void speak(GREETING[activeElf], activeElf);
+  }, [activeElf, settings.voice]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (activeElf) onSelectElf(null);
+        else if (exploreMode) onExploreMode(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [activeElf, exploreMode, onSelectElf, onExploreMode]);
+
+  const elf = activeElf ? ELVES[activeElf] : null;
 
   return (
-    <div className="relative min-h-[calc(100vh-72px)] overflow-hidden">
-      <StringLights className="pointer-events-none absolute inset-x-0 -top-1 h-12 w-full" count={22} />
-
-      {/* Flying reindeer across the sky */}
-      {!settings.reducedMotion && (
-        <motion.div
-          className="pointer-events-none absolute top-16 z-0 w-28 opacity-80"
-          initial={{ x: "-20vw", y: 0 }}
-          animate={{ x: "120vw", y: [0, -20, 10, -10, 0] }}
-          transition={{ duration: 16, repeat: Infinity, repeatDelay: 10, ease: "linear" }}
-        >
-          <Reindeer />
-        </motion.div>
-      )}
-
-      <WorkshopWindow className="absolute left-[4%] top-20 hidden h-56 w-44 lg:block" />
-      <div className="absolute right-[3%] top-24 hidden w-56 lg:block xl:w-64">
-        <Tree onStarClick={onStar} />
-      </div>
-      <div className="absolute left-[3%] top-[330px] hidden w-44 xl:block">
-        <Fireplace />
-      </div>
-
-      <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center px-4 pt-10 text-center sm:pt-14">
-        <motion.p
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-3 font-festive text-2xl text-gold-light sm:text-3xl"
-        >
-          The Great Elf Debate
-        </motion.p>
-        <motion.h1
-          initial={{ opacity: 0, y: 24, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ type: "spring", stiffness: 90, damping: 14, delay: 0.1 }}
-          className="title-glow font-display text-5xl font-black leading-[1.02] text-cream sm:text-7xl"
-        >
-          Three Elves.
-          <br />
-          <span className="text-gold-light">One Perfect Gift.</span>
-        </motion.h1>
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.35 }}
-          className="mt-5 max-w-xl text-lg text-cream/85 sm:text-xl"
-        >
-          Tell us about someone special, and let Santa&apos;s most opinionated elves find their perfect Christmas gift.
-        </motion.p>
-
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} className="mt-8 flex flex-wrap items-center justify-center gap-4">
-          <motion.button
-            type="button"
-            className="btn-festive px-9 py-4 text-xl"
-            onClick={() => {
-              sfx.chime();
-              onEnter();
-            }}
-            animate={settings.reducedMotion ? undefined : { boxShadow: ["0 6px 0 #5e0f14, 0 0 0px rgba(242,201,107,0)", "0 6px 0 #5e0f14, 0 0 34px rgba(242,201,107,.75)", "0 6px 0 #5e0f14, 0 0 0px rgba(242,201,107,0)"] }}
-            transition={{ duration: 2.2, repeat: Infinity }}
+    <div className="pointer-events-none relative flex min-h-[calc(100vh-80px)] flex-col justify-between px-4 pb-6 pt-4 sm:px-6">
+      {/* Top / Hero section (hidden when exploring freely or focused on an elf) */}
+      <AnimatePresence mode="wait">
+        {!exploreMode && !activeElf ? (
+          <motion.div
+            key="hero"
+            initial={{ opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            className="mx-auto flex max-w-3xl flex-col items-center pt-2 text-center sm:pt-4"
           >
-            <DoorOpen className="h-6 w-6" aria-hidden /> Enter the Workshop
-          </motion.button>
-          <button type="button" className="btn-ghost px-5 py-3 text-base" onClick={onNiceList}>
-            <ScrollText className="h-5 w-5" aria-hidden /> Santa&apos;s Nice List
-          </button>
-        </motion.div>
-      </div>
+            <p className="mb-2 font-festive text-2xl text-gold-light drop-shadow-md sm:text-3xl">
+              The Great Elf Debate
+            </p>
+            <h1 className="title-glow font-display text-4xl font-black leading-[1.03] text-cream drop-shadow-xl sm:text-6xl">
+              Three Elves. <span className="text-gold-light">One Perfect Gift.</span>
+            </h1>
+            <p className="mt-3 max-w-xl rounded-2xl bg-black/35 px-4 py-2 text-sm text-cream/90 backdrop-blur-sm sm:text-base">
+              You&apos;re inside Santa&apos;s workshop. Tell us about someone special, and watch our elves debate their best gift right at this table.
+            </p>
 
-      {/* The cast on a wooden shelf */}
-      <div className="relative z-10 mx-auto mt-10 max-w-5xl px-2 pb-6">
-        <div className="relative z-10 flex items-end justify-center gap-1 sm:gap-6">
-          {ELF_ORDER.slice(0, 2).map((id, i) => (
-            <CastMember key={id} id={id} delay={0.6 + i * 0.15} poked={poked === id} onPoke={() => poke(id)} />
-          ))}
-          <motion.button
-            type="button"
-            onClick={() => poke("santa")}
-            className="relative -mx-2 rounded-3xl focus:outline-none focus-visible:ring-4 focus-visible:ring-gold"
-            initial={{ y: 60, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ delay: 0.9, type: "spring" }}
-            aria-label="Say hello to Santa"
+            <div className="pointer-events-auto mt-5 flex flex-wrap items-center justify-center gap-3">
+              <motion.button
+                type="button"
+                className="btn-festive px-7 py-3.5 text-lg"
+                onClick={() => {
+                  sfx.chime();
+                  onEnter();
+                }}
+                animate={
+                  settings.reducedMotion
+                    ? undefined
+                    : {
+                        boxShadow: [
+                          "0 6px 0 #5e0f14, 0 0 0px rgba(242,201,107,0)",
+                          "0 6px 0 #5e0f14, 0 0 28px rgba(242,201,107,.75)",
+                          "0 6px 0 #5e0f14, 0 0 0px rgba(242,201,107,0)",
+                        ],
+                      }
+                }
+                transition={{ duration: 2.2, repeat: Infinity }}
+              >
+                <DoorOpen className="h-5 w-5" aria-hidden /> Start a Gift Debate
+              </motion.button>
+              <button
+                type="button"
+                className="btn-ghost bg-black/45 px-4 py-3 text-sm backdrop-blur-md"
+                onClick={() => onExploreMode(true)}
+              >
+                <Compass className="h-4 w-4 text-gold-light" aria-hidden /> Explore 3D Room
+              </button>
+              <button
+                type="button"
+                className="btn-ghost bg-black/45 px-4 py-3 text-sm backdrop-blur-md"
+                onClick={onNiceList}
+              >
+                <ScrollText className="h-4 w-4 text-gold-light" aria-hidden /> Santa&apos;s Nice List
+              </button>
+            </div>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="controls"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="flex items-center justify-between gap-3"
           >
-            <Santa size="min(34vw, 230px)" mood={poked === "santa" ? "laughing" : "jolly"} />
-            <AnimatePresence>
-              {poked === "santa" && <Bubble text="Ho ho ho! Welcome to my workshop!" color="#fff6e8" />}
-            </AnimatePresence>
-          </motion.button>
-          <CastMember id="chaotic" delay={1.05} poked={poked === "chaotic"} onPoke={() => poke("chaotic")} />
-        </div>
-        <div className="wood-plank relative -mt-4 h-8 rounded-md shadow-[0_12px_30px_rgba(0,0,0,.5)]" />
-        <div className="pointer-events-none absolute -bottom-2 left-4 flex gap-1 sm:left-16">
-          <Present className="w-12 sm:w-16" />
-          <Present className="w-9 sm:w-12" color="#1f5134" ribbon="#f7ebd3" />
-        </div>
-        <div className="pointer-events-none absolute -bottom-2 right-4 flex gap-1 sm:right-16">
-          <Present className="w-10 sm:w-14" color="#7b4bd1" />
-          <Present className="w-12 sm:w-16" color="#d9a441" ribbon="#b3202a" />
-        </div>
-        <p className="mt-6 text-center text-sm text-cream/60">Psst… click the elves to say hello.</p>
+            <button
+              type="button"
+              className="btn-ghost pointer-events-auto bg-black/55 backdrop-blur-md"
+              onClick={() => {
+                if (activeElf) onSelectElf(null);
+                else onExploreMode(false);
+              }}
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden />
+              {activeElf ? "Back to the table" : "Show Menu"}
+            </button>
+
+            {exploreMode && !activeElf && (
+              <button
+                type="button"
+                className="btn-festive pointer-events-auto !px-5 !py-2.5 text-sm"
+                onClick={() => {
+                  onExploreMode(false);
+                  onEnter();
+                }}
+              >
+                <DoorOpen className="h-4 w-4" aria-hidden /> Start a Gift Debate
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Bottom: either Elf bio card or interactive room hint */}
+      <div className="flex flex-col items-center gap-3">
+        <AnimatePresence mode="wait">
+          {elf && activeElf ? (
+            <motion.div
+              key={activeElf}
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 12 }}
+              className="pointer-events-auto max-w-md rounded-2xl border border-gold/40 bg-cream/95 p-4 text-wood-dark shadow-2xl backdrop-blur-md"
+              role="status"
+            >
+              <p className="font-display text-xl font-black" style={{ color: elf.color }}>
+                {elf.name}
+              </p>
+              <p className="text-xs font-bold uppercase tracking-wider text-wood">{elf.title}</p>
+              <p className="mt-2 text-sm leading-relaxed">{GREETING[activeElf]}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="btn-ink !px-3 !py-1.5 text-sm"
+                  onClick={() => void speak(GREETING[activeElf], activeElf)}
+                >
+                  <Volume2 className="h-4 w-4" aria-hidden /> Hear again
+                </button>
+                <button
+                  type="button"
+                  className="btn-festive !px-4 !py-1.5 text-sm"
+                  onClick={() => {
+                    stopSpeaking();
+                    onEnter();
+                  }}
+                >
+                  <DoorOpen className="h-4 w-4" aria-hidden /> Ask the elves for a gift
+                </button>
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="hint"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="flex flex-wrap items-center justify-center gap-2 rounded-full border border-white/15 bg-black/50 px-4 py-1.5 text-xs font-semibold text-cream/90 backdrop-blur-md sm:text-sm"
+            >
+              <Eye className="h-3.5 w-3.5 text-gold-light" aria-hidden />
+              <span>
+                Drag to look around · Scroll to zoom · Click an elf, the fireplace, the tree, or the Nice List scroll
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </div>
-  );
-}
-
-function CastMember({ id, delay, poked, onPoke }: { id: ElfId; delay: number; poked: boolean; onPoke: () => void }) {
-  const p = ELVES[id];
-  return (
-    <motion.button
-      type="button"
-      onClick={onPoke}
-      initial={{ y: 60, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ delay, type: "spring" }}
-      className="group relative flex flex-col items-center rounded-3xl focus:outline-none focus-visible:ring-4 focus-visible:ring-gold"
-      aria-label={`Meet ${p.name}, ${p.title}`}
-    >
-      <Elf elf={id} size="min(24vw, 170px)" expression={poked ? GREET[id].expr : "confident"} reaction={poked ? "jump" : "idle"} talking={poked} />
-      <span className="mt-1 rounded-full bg-black/40 px-3 py-0.5 font-display text-xs font-bold text-cream sm:text-sm" style={{ boxShadow: `inset 0 -2px 0 ${p.color}` }}>
-        {p.name}
-      </span>
-      <AnimatePresence>{poked && <Bubble text={GREET[id].line} color={p.bubble} />}</AnimatePresence>
-    </motion.button>
-  );
-}
-
-function Bubble({ text, color }: { text: string; color: string }) {
-  return (
-    <motion.span
-      initial={{ opacity: 0, y: 10, scale: 0.8 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.8 }}
-      className="absolute -top-4 left-1/2 z-20 w-48 -translate-x-1/2 -translate-y-full rounded-2xl px-3 py-2 text-sm font-bold text-wood-dark shadow-xl"
-      style={{ background: color }}
-    >
-      {text}
-      <span className="absolute -bottom-2 left-1/2 h-4 w-4 -translate-x-1/2 rotate-45" style={{ background: color }} />
-    </motion.span>
   );
 }

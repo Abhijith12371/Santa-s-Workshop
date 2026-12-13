@@ -1,10 +1,10 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { BookmarkCheck, BookmarkPlus, Gift as GiftIcon, PenLine, RefreshCcw, Repeat2, Search, Share2, Sparkles } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Confetti } from "../components/art/Confetti";
 import { Elf } from "../components/art/Elf";
-import { StringLights } from "../components/art/Decor";
 import { Santa } from "../components/art/Santa";
+import type { VerdictPhase } from "../components/three/WorkshopStage";
 import { GiftCard, PriceTag, SearchLinks } from "../components/GiftCard";
 import { LiveListings } from "../components/LiveListings";
 import { shoppingLive } from "../lib/shop";
@@ -18,7 +18,7 @@ import { useMouth } from "../lib/useMouth";
 import type { DebateResult, FeedbackOption, Recipient } from "../types";
 import { Modal } from "./DebateStage";
 
-type Phase = "entrance" | "box" | "opening" | "revealed";
+type Phase = VerdictPhase;
 
 interface Props {
   result: DebateResult;
@@ -26,6 +26,8 @@ interface Props {
   saved: boolean;
   replacing: boolean;
   busy: boolean;
+  onPhaseChange?: (p: VerdictPhase) => void;
+  unwrapSignal?: number;
   onSave: () => void;
   onRegenerate: (fb: { options: FeedbackOption[]; custom?: string }) => void;
   onReplay: () => void;
@@ -33,7 +35,7 @@ interface Props {
   onEdit: () => void;
 }
 
-export function Verdict({ result, recipient, saved, replacing, busy, onSave, onRegenerate, onReplay, onNewRecipient, onEdit }: Props) {
+export function Verdict({ result, recipient, saved, replacing, busy, onPhaseChange, unwrapSignal = 0, onSave, onRegenerate, onReplay, onNewRecipient, onEdit }: Props) {
   const { settings } = useSettings();
   const [phase, setPhase] = useState<Phase>("entrance");
   const live = useMouth();
@@ -47,6 +49,10 @@ export function Verdict({ result, recipient, saved, replacing, busy, onSave, onR
   const who = recipient.name ?? (group ? "the group" : "your giftee");
 
   useEffect(() => {
+    onPhaseChange?.(phase);
+  }, [phase, onPhaseChange]);
+
+  useEffect(() => {
     sfx.hohoho();
     if (settings.voice) {
       void speak("Ho ho ho! I have listened to every word. Let's see what I've picked!", "santa");
@@ -57,7 +63,7 @@ export function Verdict({ result, recipient, saved, replacing, busy, onSave, onR
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result.id]);
 
-  const unwrap = () => {
+  const unwrap = useCallback(() => {
     if (phase !== "box") return;
     setPhase("opening");
     sfx.drum();
@@ -71,7 +77,11 @@ export function Verdict({ result, recipient, saved, replacing, busy, onSave, onR
       },
       settings.reducedMotion ? 200 : 1300,
     );
-  };
+  }, [phase, settings.reducedMotion, settings.voice, result.verdict.santaAnnouncement]);
+
+  useEffect(() => {
+    if (unwrapSignal > 0 && phase === "box") unwrap();
+  }, [unwrapSignal, phase, unwrap]);
 
   const share = async () => {
     try {
@@ -85,57 +95,60 @@ export function Verdict({ result, recipient, saved, replacing, busy, onSave, onR
   };
 
   return (
-    <div className="relative mx-auto max-w-6xl px-3 pb-16 sm:px-6">
+    // Until the reveal, empty parts of this page let clicks through to the 3D gift box behind it.
+    <div className={`relative mx-auto max-w-6xl px-3 pb-16 sm:px-6 ${phase === "revealed" ? "pointer-events-auto" : "pointer-events-none"}`}>
       <Confetti fire={confetti} />
 
-      {/* ---------- Santa's stage ---------- */}
-      <section className="wood-wall relative overflow-hidden rounded-[28px] border-4 border-wood-dark px-4 pb-8 pt-12 shadow-2xl" aria-label="Santa's final verdict">
-        <StringLights className="pointer-events-none absolute inset-x-0 top-0 h-9 w-full" count={16} />
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_80%,rgba(242,201,107,.25),transparent_60%)]" />
-
-        <div className="relative flex flex-col items-center gap-6 md:flex-row md:items-end md:justify-center md:gap-10">
+      {/* ---------- Santa's stage (transparent over the 3D table & 3D gift box) ---------- */}
+      <section
+        className={`relative px-4 pb-6 pt-4 ${phase === "revealed" ? "rounded-[28px] border border-gold/25 bg-black/45 shadow-2xl backdrop-blur-md" : "flex min-h-[70vh] flex-col items-center justify-between"}`}
+        aria-label="Santa's final verdict"
+      >
+        <div className="relative flex flex-col items-center gap-4 md:flex-row md:items-end md:justify-center md:gap-8">
           <motion.div
-            initial={settings.reducedMotion ? { opacity: 0 } : { x: "-60vw", rotate: -10, opacity: 0 }}
-            animate={{ x: 0, rotate: 0, opacity: 1 }}
-            transition={{ type: "spring", stiffness: 50, damping: 12 }}
+            initial={settings.reducedMotion ? { opacity: 0 } : { y: -20, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            transition={{ type: "spring", stiffness: 60, damping: 14 }}
             className="relative"
           >
-            <Santa size="min(46vw, 230px)" mood={phase === "revealed" ? "laughing" : phase === "entrance" ? "jolly" : "thinking"} talking={phase === "entrance" && !settings.voice} mouth={santaMouth} />
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={phase === "revealed" ? "rev" : phase === "entrance" ? "ent" : "box"}
-                initial={{ opacity: 0, scale: 0.8, y: 10 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                className="absolute -top-6 left-1/2 w-56 -translate-x-1/2 -translate-y-full rounded-2xl bg-[#fff6e8] px-4 py-2 text-center text-sm font-bold text-wood-dark shadow-xl md:left-[85%]"
-              >
-                {phase === "entrance" && "Ho ho ho! I've heard every argument…"}
-                {(phase === "box" || phase === "opening") && "I've made my decision. Go on — unwrap it!"}
-                {phase === "revealed" && result.verdict.santaAnnouncement}
-              </motion.div>
-            </AnimatePresence>
+            <Santa size={phase === "revealed" ? "min(34vw, 170px)" : "min(38vw, 185px)"} mood={phase === "revealed" ? "laughing" : phase === "entrance" ? "jolly" : "thinking"} talking={phase === "entrance" && !settings.voice} mouth={santaMouth} />
           </motion.div>
 
-          {/* Mystery box */}
-          <div className="relative flex flex-col items-center">
-            <MysteryBox phase={phase} reduced={settings.reducedMotion} />
-            <AnimatePresence>
-              {phase === "box" && (
-                <motion.button
-                  type="button"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  onClick={unwrap}
-                  className="btn-festive btn-gold mt-4 px-8 py-3.5 text-xl"
-                  autoFocus
-                >
-                  <GiftIcon className="h-6 w-6" aria-hidden /> Unwrap Santa&apos;s Pick
-                </motion.button>
-              )}
-            </AnimatePresence>
-          </div>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={phase === "revealed" ? "rev" : phase === "entrance" ? "ent" : "box"}
+              initial={{ opacity: 0, scale: 0.9, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="max-w-md rounded-2xl border border-gold/40 bg-[#fff6e8]/95 px-5 py-3 text-center text-sm font-bold text-wood-dark shadow-xl sm:text-base"
+            >
+              {phase === "entrance" && "Ho ho ho! I've heard every argument…"}
+              {(phase === "box" || phase === "opening") && "I've made my decision. Click the gift box on the table — or unwrap it below!"}
+              {phase === "revealed" && result.verdict.santaAnnouncement}
+            </motion.div>
+          </AnimatePresence>
         </div>
+
+        {/* Unwrap CTA at bottom when box is ready on the 3D table */}
+        <AnimatePresence>
+          {phase === "box" && (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="pointer-events-auto flex flex-col items-center gap-2 pb-4"
+            >
+              <button
+                type="button"
+                onClick={unwrap}
+                className="btn-festive btn-gold px-8 py-3.5 text-xl shadow-2xl"
+                autoFocus
+              >
+                <GiftIcon className="h-6 w-6" aria-hidden /> Unwrap Santa&apos;s Pick
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Elves react */}
         <AnimatePresence>
@@ -288,70 +301,6 @@ export function Verdict({ result, recipient, saved, replacing, busy, onSave, onR
 }
 
 /* ---------------------------------------------------------------------- */
-
-function MysteryBox({ phase, reduced }: { phase: Phase; reduced: boolean }) {
-  const opening = phase === "opening";
-  const open = phase === "revealed";
-  return (
-    <div className="relative h-56 w-56 sm:h-64 sm:w-64" aria-hidden>
-      {/* golden sparkles */}
-      {!reduced &&
-        Array.from({ length: 14 }).map((_, i) => (
-          <motion.span
-            key={i}
-            className="absolute text-gold-light"
-            style={{ left: `${10 + ((i * 53) % 80)}%`, top: `${5 + ((i * 37) % 80)}%`, fontSize: 10 + (i % 3) * 6 }}
-            animate={{ opacity: [0, 1, 0], scale: [0.4, 1.2, 0.4], rotate: [0, 90] }}
-            transition={{ duration: 1.6 + (i % 4) * 0.3, repeat: Infinity, delay: i * 0.17 }}
-          >
-            ✦
-          </motion.span>
-        ))}
-      {open && <motion.div className="absolute inset-0 rounded-full bg-gold-light/60 blur-3xl" initial={{ scale: 0.2, opacity: 1 }} animate={{ scale: 1.6, opacity: 0.4 }} transition={{ duration: 1 }} />}
-      <motion.svg
-        viewBox="0 0 200 200"
-        className="relative h-full w-full"
-        animate={opening && !reduced ? { rotate: [0, -6, 6, -8, 8, -4, 4, 0], scale: [1, 1.05, 1, 1.08, 1] } : phase === "box" && !reduced ? { y: [0, -6, 0] } : {}}
-        transition={opening ? { duration: 1.2 } : { duration: 2, repeat: Infinity }}
-      >
-        <defs>
-          <linearGradient id="mb-box" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor="#d23a3a" />
-            <stop offset="1" stopColor="#7f141c" />
-          </linearGradient>
-          <linearGradient id="mb-rib" x1="0" x2="1">
-            <stop offset="0" stopColor="#f6d27a" />
-            <stop offset=".5" stopColor="#fff1c1" />
-            <stop offset="1" stopColor="#c98f2a" />
-          </linearGradient>
-        </defs>
-        <ellipse cx="100" cy="190" rx="70" ry="8" fill="rgba(0,0,0,.35)" />
-        <rect x="35" y="90" width="130" height="98" rx="6" fill="url(#mb-box)" />
-        <rect x="90" y="90" width="20" height="98" fill="url(#mb-rib)" />
-        {/* polka dots */}
-        {[
-          [55, 115],
-          [140, 120],
-          [60, 165],
-          [138, 168],
-        ].map(([x, y]) => (
-          <circle key={`${x}`} cx={x} cy={y} r="6" fill="#f2c96b" opacity=".7" />
-        ))}
-        {open && <text x="100" y="140" textAnchor="middle" fontSize="44">🎁</text>}
-        <motion.g
-          animate={open ? { y: -120, x: 60, rotate: 35, opacity: 0 } : { y: 0, x: 0, rotate: 0, opacity: 1 }}
-          transition={{ duration: 0.9, ease: "easeOut" }}
-          style={{ originX: "100px", originY: "80px" }}
-        >
-          <rect x="27" y="68" width="146" height="28" rx="6" fill="url(#mb-box)" style={{ filter: "brightness(1.15)" }} />
-          <rect x="90" y="68" width="20" height="28" fill="url(#mb-rib)" />
-          <path d="M100 68 q-40 -40 -50 -12 q4 16 50 12 q40 -40 50 -12 q-4 16 -50 12" fill="url(#mb-rib)" stroke="#a8761f" strokeWidth="1.5" />
-          <text x="135" y="58" fontSize="22" fill="#fff" fontFamily="Mountains of Christmas" transform="rotate(12 135 58)">?</text>
-        </motion.g>
-      </motion.svg>
-    </div>
-  );
-}
 
 const FEEDBACK: { id: FeedbackOption; label: string; emoji: string }[] = [
   { id: "cheaper", label: "Make it cheaper", emoji: "🪙" },

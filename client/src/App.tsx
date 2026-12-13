@@ -1,5 +1,5 @@
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Confetti } from "./components/art/Confetti";
 import { Reindeer } from "./components/art/Decor";
 import { Snow } from "./components/art/Snow";
@@ -13,7 +13,8 @@ import { useSettings } from "./lib/settings";
 import { setVoiceProvider, type VoiceProvider } from "./lib/speech";
 import { setShoppingLive } from "./lib/shop";
 import { useLocalStorage } from "./lib/storage";
-import type { Currency, DebateResult, FeedbackOption, Recipient, SavedGift } from "./types";
+import type { Currency, DebateResult, ElfId, FeedbackOption, Recipient, SavedGift } from "./types";
+import type { SceneView, VerdictPhase } from "./components/three/WorkshopStage";
 import { DebateStage } from "./views/DebateStage";
 import { GiftForm } from "./views/GiftForm";
 import { Intro } from "./views/Intro";
@@ -21,12 +22,20 @@ import { Landing } from "./views/Landing";
 import { NiceList } from "./views/NiceList";
 import { Verdict } from "./views/Verdict";
 
+const WorkshopStage = lazy(() =>
+  import("./components/three/WorkshopStage").then((m) => ({ default: m.WorkshopStage })),
+);
+
 type View = "landing" | "intro" | "form" | "loading" | "debate" | "verdict" | "nicelist" | "error";
 type SeenGift = { name: string; elf?: string; estimatedPrice?: number };
 
 export default function App() {
   const { settings } = useSettings();
   const [view, setView] = useState<View>("landing");
+  const [exploreMode, setExploreMode] = useState<boolean>(location.hash === "#3d");
+  const [activeElf, setActiveElf] = useState<ElfId | null>(null);
+  const [verdictPhase, setVerdictPhase] = useState<VerdictPhase>("entrance");
+  const [unwrapSignal, setUnwrapSignal] = useState(0);
   const [recipient, setRecipient] = useLocalStorage<Recipient | null>("lastRecipient", null);
   const [result, setResult] = useState<DebateResult | null>(null);
   const [seenGifts, setSeenGifts] = useState<SeenGift[]>([]);
@@ -65,6 +74,9 @@ export default function App() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
+    setActiveElf(null);
+    if (view !== "landing") setExploreMode(false);
+    if (view !== "verdict") setVerdictPhase("entrance");
   }, [view]);
 
   const showToast = useCallback((t: string) => {
@@ -205,11 +217,36 @@ export default function App() {
   };
 
   const demoMode = health ? health.mode === "demo" : null;
+  const sceneView: SceneView = view;
 
   return (
     <MotionConfig reducedMotion={settings.reducedMotion ? "always" : "never"}>
-      <div className="relative min-h-screen overflow-x-hidden bg-[radial-gradient(ellipse_at_top,#1a4a30_0%,#0f2e22_45%,#0a1712_100%)]">
-        <Snow intensity={blizzard ? 4 : 1} disabled={settings.reducedMotion && !blizzard} />
+      <div className="relative min-h-screen overflow-x-hidden bg-[#140b06]">
+        {/* Persistent interactive 3D workshop room */}
+        <Suspense fallback={null}>
+          <WorkshopStage
+            view={sceneView}
+            activeElf={activeElf}
+            exploreMode={exploreMode}
+            verdictPhase={verdictPhase}
+            onPickElf={(id) => {
+              setActiveElf(id);
+              setExploreMode(false);
+            }}
+            onStarClick={onStar}
+            onOpenNiceList={() => {
+              setExploreMode(false);
+              setView("nicelist");
+            }}
+            onUnwrapVerdict={() => setUnwrapSignal((n) => n + 1)}
+            onToast={showToast}
+          />
+        </Suspense>
+
+        {/* Subtle edge vignette for HUD readability */}
+        <div className="pointer-events-none fixed inset-0 z-[1] bg-[radial-gradient(circle_at_center,transparent_45%,rgba(10,5,2,0.52)_100%)]" />
+
+        <Snow intensity={blizzard ? 4 : 0.45} disabled={settings.reducedMotion && !blizzard} />
         <Confetti fire={eggConfetti} origin={{ x: 0.85, y: 0.25 }} />
         {blizzard && (
           <motion.div className="pointer-events-none fixed top-1/4 z-50 w-40" initial={{ x: "-20vw" }} animate={{ x: "120vw", y: [0, -40, 20, -30] }} transition={{ duration: 5, ease: "linear" }}>
@@ -219,9 +256,9 @@ export default function App() {
 
         <TopBar onHome={goHome} onNiceList={() => setView("nicelist")} niceCount={nice.length} demoMode={demoMode} voiceProvider={voiceProvider} />
 
-        {demoMode && (view === "form" || view === "landing") && (
+        {demoMode && !exploreMode && (view === "form" || view === "landing") && (
           <div className="relative z-20 mx-auto -mt-1 mb-2 max-w-3xl px-4">
-            <p className="rounded-full bg-gold/90 px-4 py-1.5 text-center text-xs font-bold text-wood-dark sm:text-sm">
+            <p className="rounded-full bg-gold/90 px-4 py-1.5 text-center text-xs font-bold text-wood-dark shadow-lg sm:text-sm">
               ✨ Demo mode: no DeepSeek API key is configured on the server, so debates use built-in templates. Add DEEPSEEK_API_KEY to <code>server/.env</code> for real AI.
             </p>
           </div>
@@ -230,15 +267,25 @@ export default function App() {
         <AnimatePresence mode="wait">
           <motion.main
             key={view === "debate" ? `debate-${debateKey}` : view}
-            className="relative z-10"
-            initial={{ opacity: 0, scale: 0.985, filter: "blur(4px)" }}
-            animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-            exit={{ opacity: 0, scale: 1.015, filter: "blur(4px)" }}
-            transition={{ duration: 0.3 }}
+            className={`relative z-10 ${view === "landing" || view === "verdict" ? "pointer-events-none" : ""}`}
+            initial={{ opacity: 0, scale: 0.985 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 1.015 }}
+            transition={{ duration: 0.28 }}
           >
-            {view === "landing" && <Landing onEnter={() => setView(introSeen ? "form" : "intro")} onNiceList={() => setView("nicelist")} onStar={onStar} />}
+            {view === "landing" && (
+              <Landing
+                activeElf={activeElf}
+                exploreMode={exploreMode}
+                onSelectElf={setActiveElf}
+                onExploreMode={setExploreMode}
+                onEnter={() => setView(introSeen ? "form" : "intro")}
+                onNiceList={() => setView("nicelist")}
+              />
+            )}
             {view === "intro" && (
               <Intro
+                onActiveElfChange={setActiveElf}
                 onDone={() => {
                   setIntroSeen(true);
                   setView("form");
@@ -248,7 +295,7 @@ export default function App() {
             {view === "form" && <GiftForm initial={recipient} busy={busy} onSubmit={(r) => generate(r)} onMeetElves={() => setView("intro")} />}
             {view === "loading" && <LoadingWorkshop name={recipient?.name} regenerating={regenerating} onCancel={() => abortRef.current?.abort()} />}
             {view === "debate" && result && recipient && (
-              <DebateStage result={result} recipient={recipient} onFinish={() => setView("verdict")} onExit={() => setView("form")} />
+              <DebateStage result={result} recipient={recipient} onActiveElfChange={setActiveElf} onFinish={() => setView("verdict")} onExit={() => setView("form")} />
             )}
             {view === "verdict" && result && recipient && (
               <Verdict
@@ -257,6 +304,8 @@ export default function App() {
                 saved={savedResultIds.includes(result.id)}
                 replacing={!!replacing}
                 busy={busy}
+                onPhaseChange={setVerdictPhase}
+                unwrapSignal={unwrapSignal}
                 onSave={save}
                 onRegenerate={(fb) => regenerate(fb)}
                 onReplay={() => {
@@ -317,9 +366,11 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        <footer className="no-print relative z-10 px-4 pb-6 pt-4 text-center text-xs text-cream/40">
-          Gift prices are AI-generated estimates powered by DeepSeek. Shopping links are searches, not endorsements.
-        </footer>
+        {!exploreMode && view !== "landing" && (
+          <footer className="no-print relative z-10 px-4 pb-6 pt-4 text-center text-xs text-cream/45">
+            Gift prices are AI-generated estimates powered by DeepSeek. Shopping links are searches, not endorsements.
+          </footer>
+        )}
       </div>
     </MotionConfig>
   );
